@@ -100,6 +100,12 @@ export interface ExtensionManifest {
   anyOf?: ExtensionMatchClause[];
   badges?: Array<{ label: string; tone?: ExtensionContributionTone }>;
   warnings?: Array<{ message: string; tone: 'info' | 'warning' | 'danger' }>;
+  metadataBooleanFields?: Array<{
+    key: string;
+    label: string;
+    description: string;
+    filenameToken: string;
+  }>;
   capabilities?: ExtensionCapability[];
   metadataAdapters?: ExtensionMetadataAdapter[];
   statisticsAdapters?: ExtensionStatisticsAdapter[];

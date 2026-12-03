@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveExtensionBadges, resolveExtensionDestination, resolveExtensionMediaSettings, resolveExtensionWarnings, type ExtensionMediaContext, type InstalledExtension } from './index';
+import { resolveExtensionBadges, resolveExtensionDestination, resolveExtensionMediaSettings, resolveExtensionMetadataBooleanFields, resolveExtensionWarnings, type ExtensionMediaContext, type InstalledExtension } from './index';
 
 const animeExtension: InstalledExtension = {
   apiVersion: 1,
@@ -67,6 +67,21 @@ describe('extension destination runtime', () => {
     expect(resolveExtensionBadges(context, qualityPreferences, [qualityExtension])).toEqual([{ extensionId: qualityExtension.id, label: 'Upscale', tone: 'warning' }]);
     expect(resolveExtensionWarnings(context, qualityPreferences, [qualityExtension])).toEqual([{ extensionId: qualityExtension.id, message: 'Review this AI-upscaled source before moving it.', tone: 'warning' }]);
     expect(resolveExtensionWarnings({ ...context, kind: 'show' }, qualityPreferences, [qualityExtension])).toEqual([]);
+  });
+
+  it('returns boolean metadata fields only for enabled matching extensions', () => {
+    const extension: InstalledExtension = {
+      ...animeExtension,
+      id: 'example.sort-approved',
+      match: { mediaKinds: ['show', 'movie'] },
+      anyOf: undefined,
+      metadataBooleanFields: [{ key: 'sort-approved', label: 'Sort approved', description: 'Bypass the sorter size limit.', filenameToken: '[SORT-APPROVED]' }],
+    };
+    const context: ExtensionMediaContext = { kind: 'show', id: '1', name: 'Example' };
+    expect(resolveExtensionMetadataBooleanFields(context, { [extension.id]: { enabled: true, settings: {} } }, [extension])).toEqual([{
+      id: 'example.sort-approved.sort-approved', extensionId: extension.id, key: 'sort-approved', label: 'Sort approved', description: 'Bypass the sorter size limit.', filenameToken: '[SORT-APPROVED]',
+    }]);
+    expect(resolveExtensionMetadataBooleanFields(context, { [extension.id]: { enabled: false, settings: {} } }, [extension])).toEqual([]);
   });
 
   it('returns only explicitly customized media settings so the host can inherit the rest', () => {

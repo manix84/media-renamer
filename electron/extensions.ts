@@ -61,6 +61,7 @@ export interface InstalledExtensionManifest {
   anyOf?: ExtensionMatchClause[];
   badges?: Array<{ label: string; tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger' }>;
   warnings?: Array<{ message: string; tone: 'info' | 'warning' | 'danger' }>;
+  metadataBooleanFields?: Array<{ key: string; label: string; description: string; filenameToken: string }>;
   capabilities?: Array<{ id: 'network.metadata' | 'home-assistant.statistics'; reason: string; origins?: string[] }>;
   metadataAdapters?: Array<{
     id: string;
@@ -179,6 +180,17 @@ export function normalizeExtensionManifest(value: unknown, source: ExtensionSour
       return { message: shortText(warning.message, 'warning message', 300), tone: warning.tone as 'info' | 'warning' | 'danger' };
     })
     : (() => { throw new Error('Extension warnings are invalid.'); })();
+  const metadataBooleanFields = item.metadataBooleanFields === undefined ? undefined : Array.isArray(item.metadataBooleanFields) && item.metadataBooleanFields.length <= 20
+    ? item.metadataBooleanFields.map((entry) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('Extension metadata boolean field is invalid.');
+      const field = entry as Record<string, unknown>;
+      const key = identifier(field.key, 'metadata boolean field key');
+      const filenameToken = shortText(field.filenameToken, 'metadata boolean filename token', 80);
+      if (!/^\[[A-Z0-9][A-Z0-9-]*\]$/.test(filenameToken)) throw new Error('Extension metadata boolean filename token is invalid.');
+      return { key, label: shortText(field.label, 'metadata boolean field label', 100), description: shortText(field.description, 'metadata boolean field description', 300), filenameToken };
+    })
+    : (() => { throw new Error('Extension metadata boolean fields are invalid.'); })();
+  if (metadataBooleanFields && new Set(metadataBooleanFields.map((field) => field.key)).size !== metadataBooleanFields.length) throw new Error('Extension metadata boolean field keys must be unique.');
   const capabilities = item.capabilities === undefined ? undefined : Array.isArray(item.capabilities) && item.capabilities.length <= 20
     ? item.capabilities.map((entry) => {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('Extension capability is invalid.');
@@ -286,6 +298,7 @@ export function normalizeExtensionManifest(value: unknown, source: ExtensionSour
     ...(anyOf?.length ? { anyOf } : {}),
     ...(badges?.length ? { badges } : {}),
     ...(warnings?.length ? { warnings } : {}),
+    ...(metadataBooleanFields?.length ? { metadataBooleanFields } : {}),
     ...(capabilities?.length ? { capabilities } : {}),
     ...(metadataAdapters?.length ? { metadataAdapters } : {}),
     ...(statisticsAdapters?.length ? { statisticsAdapters } : {}),

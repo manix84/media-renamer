@@ -48,6 +48,17 @@ export function resolveExtensionWarnings(
     : []);
 }
 
+export function resolveExtensionMetadataBooleanFields(
+  context: ExtensionMediaContext | undefined,
+  preferences: ExtensionPreferences,
+  extensions: readonly InstalledExtension[],
+): Array<{ id: string; extensionId: string; key: string; label: string; description: string; filenameToken: string }> {
+  if (!context) return [];
+  return extensions.flatMap((extension) => preferences[extension.id]?.enabled && matchesExtension(extension, context)
+    ? (extension.metadataBooleanFields ?? []).map((field) => ({ ...field, id: `${extension.id}.${field.key}`, extensionId: extension.id }))
+    : []);
+}
+
 export function resolveExtensionDestination(
   context: ExtensionMediaContext | undefined,
   preferences: ExtensionPreferences,

@@ -16,7 +16,7 @@ import { loadShowEpisodesWithFallback } from './core/showEpisodeLoading';
 import { inferMovieQuery, inferMovieQueryCandidates } from './core/movieInference';
 import { appendMovieVideoSuffix, classifyMovieVideoRoles, movieVideoSuffix } from './core/movieVideoRole';
 import { classifyMediaBatch, classifyMediaFile } from './core/mediaClassification';
-import { optionalMetadataNumber, validateMediaMetadata, type MediaMetadataOverride } from './core/metadataEditing';
+import { appendFilenameTokens, optionalMetadataNumber, validateMediaMetadata, type MediaMetadataOverride } from './core/metadataEditing';
 import { movieMatchConfirmationState, tvMatchConfirmationState } from './core/matchConfirmation';
 import { matchReviewExplanation } from './core/matchPresentation';
 import { renameFilePhaseLabel, renameFileProgressPresentation, type RenameFileProgressView } from './core/renameProgressPresentation';
@@ -35,7 +35,7 @@ import { registerDeveloperVersionClick } from './core/developerMode';
 import { logoShadowForPixels, type LogoShadow } from './core/logoContrast';
 import { episodeTemplateFavouriteName } from './core/episodeTemplateFavourites';
 import { DEBUG_DEMO_MOVIE_SAMPLE, DEBUG_DEMO_SHOW_SAMPLE, parseDebugDemo, type DebugDemoItem, type DebugDemoMediaKind } from './core/debugDemo';
-import { resolveExtensionBadges, resolveExtensionDestination, resolveExtensionMediaSettings, resolveExtensionWarnings, type ExtensionMediaContext, type InstalledExtension } from './extensions';
+import { resolveExtensionBadges, resolveExtensionDestination, resolveExtensionMediaSettings, resolveExtensionMetadataBooleanFields, resolveExtensionWarnings, type ExtensionMediaContext, type InstalledExtension } from './extensions';
 import { DEFAULT_SHOW_METADATA_AGENT, resolveShowMetadataAgentPreference, SHOW_METADATA_AGENT_DEFAULT_VERSION } from './core/showMetadataAgentPreference';
 
 type WorkProgress = { operation: 'Scanning' | 'Importing' | 'Renaming' | 'Undoing'; completed: number; total: number; groupCompleted?: number; groupTotal?: number; groupIndex?: number; groupsTotal?: number; file?: RenameFileProgressView; batchPhase?: 'preparing' | 'processing' | 'finalising'; updatedAt?: number };
@@ -971,6 +971,8 @@ export default function App() {
         : undefined;
     const extensionMediaSettings = resolveExtensionMediaSettings(extensionContext, extensionPreferences, installedExtensions);
     const extensionDestination = resolveExtensionDestination(extensionContext, extensionPreferences, installedExtensions);
+    const extensionMetadataFields = resolveExtensionMetadataBooleanFields(extensionContext, extensionPreferences, installedExtensions);
+    const extensionFilenameTokens = extensionMetadataFields.filter((field) => metadataOverride?.extensionBooleans?.[field.id]).map((field) => field.filenameToken);
     const effectiveShowFolderTemplate = extensionMediaSettings?.mediaKind === 'show' ? extensionMediaSettings.folderTemplate ?? showFolderTemplate : showFolderTemplate;
     const effectiveEpisodeTemplate = extensionMediaSettings?.mediaKind === 'show' ? extensionMediaSettings.fileTemplate ?? episodeTemplate : episodeTemplate;
     const effectiveMovieFolderTemplate = extensionMediaSettings?.mediaKind === 'movie' ? extensionMediaSettings.folderTemplate ?? movieFolderTemplate : movieFolderTemplate;
@@ -990,10 +992,12 @@ export default function App() {
     const videoFilenameBudget = FILESYSTEM_FILENAME_BYTES
       - COLLISION_INCREMENT_RESERVE_BYTES
       - movieRoleSuffixBytes
+      - extensionFilenameTokens.reduce((bytes, token) => bytes + encoder.encode(` ${token}`).length, 0)
       - Math.max(0, longestCompanionSuffix - extensionBytes);
-    const generatedTargetName = activeMediaTab === 'movies'
+    const generatedTargetNameWithoutExtensionMetadata = activeMediaTab === 'movies'
       ? movieForPath && tags && !effectiveMovieError ? appendMovieVideoSuffix(formatMovieFilename(effectiveMovieTemplate, movieForPath.name, movieForPath.year, tags, extension, movieForPath.id, videoFilenameBudget, movieForPath.imdbId, movieForPath.collection), movieVideoRole) : undefined
       : filenameEpisodes.length && effectiveShowName && tags && !effectiveEpisodeError ? formatEpisodeFilename(effectiveEpisodeTemplate, effectiveShowName, effectiveShowYear, filenameEpisodes, tags, extension, effectiveTvdbId, videoFilenameBudget) : undefined;
+    const generatedTargetName = generatedTargetNameWithoutExtensionMetadata ? appendFilenameTokens(generatedTargetNameWithoutExtensionMetadata, extensionFilenameTokens) : undefined;
     const targetName = filenameOverrides[path] ?? generatedTargetName;
     return {
       sourcePath: path,
@@ -2704,7 +2708,7 @@ export default function App() {
   function openMetadataEditor(path: string) {
     const saved = metadataOverrides[path];
     if (saved) {
-      setMetadataDraft({ ...structuredClone(saved), aiUpscale: saved.aiUpscale ?? saved.flags.split(',').map((flag) => flag.trim()).includes('AI Upscale') });
+      setMetadataDraft({ ...structuredClone(saved), aiUpscale: saved.aiUpscale ?? saved.flags.split(',').map((flag) => flag.trim()).includes('AI Upscale'), extensionBooleans: saved.extensionBooleans ?? {} });
       setEditingMetadataPath(path);
       return;
     }
@@ -2733,6 +2737,7 @@ export default function App() {
       webOriginShort: tags.webOriginShort ?? '',
       group: tags.group ?? '',
       flags: tags.flags.join(', '),
+      extensionBooleans: {},
     });
     setEditingMetadataPath(path);
   }
@@ -2864,6 +2869,15 @@ export default function App() {
   const activeTitle = activeMediaTab === 'shows' ? show : undefined;
   const selectablePalettes = availablePalettes(seasonalDate, developerMode);
   const metadataDraftError = metadataDraft ? validateMediaMetadata(metadataDraft, activeMediaTab === 'movies') : undefined;
+  const metadataDraftExtensionFields = editingMetadataPath && metadataDraft ? (() => {
+    const draftMovie = movieMatches[editingMetadataPath]?.movie;
+    const context: ExtensionMediaContext | undefined = activeMediaTab === 'movies' && draftMovie
+      ? { kind: 'movie', id: metadataDraft.providerId.trim() || draftMovie.id, name: metadataDraft.name.trim(), year: optionalMetadataNumber(metadataDraft.year), genreIds: draftMovie.genreIds, originalLanguage: draftMovie.originalLanguage, originCountries: draftMovie.originCountries }
+      : activeMediaTab === 'shows' && show
+        ? { kind: 'show', id: show.id, name: metadataDraft.name.trim(), year: optionalMetadataNumber(metadataDraft.year), genreIds: show.genreIds, originalLanguage: show.originalLanguage, originCountries: show.originCountries }
+        : undefined;
+    return resolveExtensionMetadataBooleanFields(context, extensionPreferences, installedExtensions);
+  })() : [];
   const metadataDraftPreview = editingMetadataPath && metadataDraft && !metadataDraftError ? (() => {
     const extension = filenameFromPath(editingMetadataPath).match(/(\.[^.]+)$/)?.[1] ?? '';
     const draftTags = {
@@ -2878,9 +2892,10 @@ export default function App() {
       group: metadataDraft.group.trim() || undefined,
       flags: [...metadataDraft.flags.split(',').map((flag) => flag.trim()).filter((flag) => Boolean(flag) && flag !== 'AI Upscale'), ...(metadataDraft.aiUpscale ? ['AI Upscale'] : [])],
     };
-    if (activeMediaTab === 'movies') return movieFormatError ? undefined : formatMovieFilename(movieTemplate, metadataDraft.name.trim(), optionalMetadataNumber(metadataDraft.year), draftTags, extension, metadataDraft.providerId.trim() || undefined);
+    const tokens = metadataDraftExtensionFields.filter((field) => metadataDraft.extensionBooleans[field.id]).map((field) => field.filenameToken);
+    if (activeMediaTab === 'movies') return movieFormatError ? undefined : appendFilenameTokens(formatMovieFilename(movieTemplate, metadataDraft.name.trim(), optionalMetadataNumber(metadataDraft.year), draftTags, extension, metadataDraft.providerId.trim() || undefined), tokens);
     const draftEpisodes = metadataDraft.episodes.map((episode) => ({ id: episode.id, season: Number(episode.season), number: Number(episode.number), title: episode.title.trim() }));
-    return formatError ? undefined : formatEpisodeFilename(episodeTemplate, metadataDraft.name.trim(), optionalMetadataNumber(metadataDraft.year), draftEpisodes, draftTags, extension, metadataDraft.providerId.trim() || undefined);
+    return formatError ? undefined : appendFilenameTokens(formatEpisodeFilename(episodeTemplate, metadataDraft.name.trim(), optionalMetadataNumber(metadataDraft.year), draftEpisodes, draftTags, extension, metadataDraft.providerId.trim() || undefined), tokens);
   })() : undefined;
 
   const renameCompleted = work?.completed ?? 0;
@@ -3197,6 +3212,7 @@ export default function App() {
               <label><span>Release group</span><input placeholder="QxR" value={metadataDraft.group} onChange={(event) => setMetadataDraft({ ...metadataDraft, group: event.target.value })}/></label>
               <label className="wide"><span>Flags</span><input placeholder="Comma-separated" value={metadataDraft.flags} onChange={(event) => setMetadataDraft({ ...metadataDraft, flags: event.target.value })}/></label>
             </div></section>
+            {metadataDraftExtensionFields.length > 0 && <section><h3>Extension metadata</h3><div className="metadata-field-grid release-fields">{metadataDraftExtensionFields.map((field) => <label key={field.id} title={field.description}><span>{field.label}</span><span className="boolean-field"><input type="checkbox" checked={Boolean(metadataDraft.extensionBooleans[field.id])} onChange={(event) => setMetadataDraft({ ...metadataDraft, extensionBooleans: { ...metadataDraft.extensionBooleans, [field.id]: event.target.checked } })}/><span>{metadataDraft.extensionBooleans[field.id] ? 'Yes' : 'No'}</span></span><small>{field.description}</small></label>)}</div></section>}
             <section className={`metadata-live-preview ${metadataDraftError ? 'invalid' : ''}`}><h3>Filename preview</h3><code>{metadataDraftError ?? metadataDraftPreview ?? 'The active filename template is invalid.'}</code></section>
           </div>
           <div className="metadata-editor-actions">{metadataOverrides[editingMetadataPath] && <button type="button" className="secondary" onClick={() => { setMetadataOverrides((current) => Object.fromEntries(Object.entries(current).filter(([path]) => path !== editingMetadataPath))); setEditingMetadataPath(undefined); setMetadataDraft(undefined); }}>Reset to detected</button>}<span/><button type="button" className="secondary" onClick={() => { setEditingMetadataPath(undefined); setMetadataDraft(undefined); }}>Cancel</button><button className="primary" disabled={Boolean(metadataDraftError)}><FilePenLine size={15}/> Save metadata</button></div>

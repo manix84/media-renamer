@@ -1,0 +1,17 @@
+{
+  "apiVersion": 1,
+  "id": "media-renamer.sort-approved",
+  "name": "Sort approval marker",
+  "version": "1.0.0",
+  "description": "Adds an explicit sorter approval marker to selected filenames.",
+  "settings": [],
+  "match": { "mediaKinds": ["show", "movie"] },
+  "metadataBooleanFields": [
+    {
+      "key": "sort-approved",
+      "label": "Sort approved",
+      "description": "Adds [SORT-APPROVED] so the sorter can bypass its minimum file-size limit.",
+      "filenameToken": "[SORT-APPROVED]"
+    }
+  ]
+}

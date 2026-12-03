@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { optionalMetadataNumber, validateMediaMetadata, type MediaMetadataOverride } from './metadataEditing';
+import { appendFilenameTokens, optionalMetadataNumber, validateMediaMetadata, type MediaMetadataOverride } from './metadataEditing';
 
 function metadata(overrides: Partial<MediaMetadataOverride> = {}): MediaMetadataOverride {
   return {
     name: 'Example', year: '2026', providerId: '123', episodes: [], edition: '', resolution: '1080p', source: 'WEB-DL', aiUpscale: false,
-    videoCodec: 'H.264', audioCodec: 'AAC', channels: '2.0', webOrigin: '', webOriginShort: '', group: '', flags: '', ...overrides,
+    videoCodec: 'H.264', audioCodec: 'AAC', channels: '2.0', webOrigin: '', webOriginShort: '', group: '', flags: '', extensionBooleans: {}, ...overrides,
   };
 }
 
@@ -30,5 +30,11 @@ describe('media metadata editing', () => {
   it('converts optional numeric fields without inventing zero', () => {
     expect(optionalMetadataNumber(' 1990 ')).toBe(1990);
     expect(optionalMetadataNumber('')).toBeUndefined();
+  });
+
+  it('appends extension metadata tokens before the file extension without treating them as flags', () => {
+    expect(appendFilenameTokens('Example S01E01.mkv', ['[SORT-APPROVED]'])).toBe('Example S01E01 [SORT-APPROVED].mkv');
+    expect(appendFilenameTokens('Example [SORT-APPROVED].mkv', ['[SORT-APPROVED]'])).toBe('Example [SORT-APPROVED].mkv');
+    expect(appendFilenameTokens('Example', ['[SORT-APPROVED]'])).toBe('Example [SORT-APPROVED]');
   });
 });

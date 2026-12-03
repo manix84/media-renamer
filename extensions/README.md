@@ -105,6 +105,8 @@ The example means: genre 16 **and** either Japanese original language **or** Jap
 
 A tab may declare `defaultFolderTemplate` and `defaultFileTemplate`. These become editable extension defaults instead of inheriting the main media template. Clearing a user override returns to the extension default. Templates still run entirely through Media Renamer's validated formatter and filesystem-safety rules.
 
+`metadataBooleanFields` adds opt-in boolean controls to **Edit metadata** for media matched by an enabled extension. Each field has a stable key, label, description, and a bounded uppercase bracketed `filenameToken`. Checked tokens are stored separately from release `FLAGS` and appended immediately before the file extension.
+
 ### 5. Run it during development
 
 Put the package in:
@@ -151,6 +153,7 @@ npm run check
 | `warnings` | No | Informational host-rendered messages for matching rows |
 | `destinations` | No | Show/movie routing via declared directory settings |
 | `mediaSettingsTabs` | No | Host-rendered media configuration tabs with inherited values |
+| `metadataBooleanFields` | No | Host-rendered boolean metadata controls that append validated filename tokens |
 | `capabilities` | No | Privileged host capabilities requested by the package; every capability remains denied until the user grants it |
 | `metadataAdapters` | No | Declarative GraphQL metadata providers and bounded operations tied to a declared `network.metadata` origin |
 

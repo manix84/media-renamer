@@ -18,7 +18,17 @@ export type MediaMetadataOverride = {
   webOriginShort: string;
   group: string;
   flags: string;
+  extensionBooleans: Record<string, boolean>;
 };
+
+export function appendFilenameTokens(filename: string, tokens: readonly string[]): string {
+  if (!tokens.length) return filename;
+  const extensionIndex = filename.lastIndexOf('.');
+  const stem = extensionIndex > 0 ? filename.slice(0, extensionIndex) : filename;
+  const extension = extensionIndex > 0 ? filename.slice(extensionIndex) : '';
+  const suffix = tokens.filter((token) => !stem.includes(token)).map((token) => ` ${token}`).join('');
+  return `${stem}${suffix}${extension}`;
+}
 
 export function optionalMetadataNumber(value: string): number | undefined {
   const trimmed = value.trim();

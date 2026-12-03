@@ -44,6 +44,14 @@ describe('extension packages', () => {
     });
   });
 
+  it('keeps the development sort approval extension compatible with the manifest API', async () => {
+    const manifestPath = path.join(process.cwd(), 'extensions-dev', 'sort-approved', 'media-renamer-extension.json');
+    const manifest = JSON.parse(await fs.promises.readFile(manifestPath, 'utf8')) as unknown;
+    expect(normalizeExtensionManifest(manifest, 'development')).toMatchObject({
+      id: 'media-renamer.sort-approved', source: 'development', metadataBooleanFields: [{ key: 'sort-approved', filenameToken: '[SORT-APPROVED]' }],
+    });
+  });
+
   it('rejects unsupported APIs and unknown destination settings', () => {
     expect(() => normalizeExtensionManifest({ ...validManifest, apiVersion: 2 }, 'installed')).toThrow('unsupported API');
     expect(() => normalizeExtensionManifest({ ...validManifest, destinations: { show: { settingKey: 'missing', label: 'Missing' } } }, 'installed')).toThrow('unknown setting');
@@ -65,6 +73,12 @@ describe('extension packages', () => {
     expect(manifest.match).toMatchObject({ mediaKinds: ['movie'], resolutions: ['2160p'], audioLanguages: ['eng'] });
     expect(manifest.badges).toEqual([{ label: 'Review', tone: 'warning' }]);
     expect(manifest.warnings).toEqual([{ message: 'Review this source.', tone: 'warning' }]);
+  });
+
+  it('accepts host-rendered boolean metadata fields with bounded filename tokens', () => {
+    const manifest = normalizeExtensionManifest({ ...validManifest, metadataBooleanFields: [{ key: 'sort-approved', label: 'Sort approved', description: 'Bypass the sorter size limit.', filenameToken: '[SORT-APPROVED]' }] }, 'development');
+    expect(manifest.metadataBooleanFields).toEqual([{ key: 'sort-approved', label: 'Sort approved', description: 'Bypass the sorter size limit.', filenameToken: '[SORT-APPROVED]' }]);
+    expect(() => normalizeExtensionManifest({ ...validManifest, metadataBooleanFields: [{ key: 'bad', label: 'Bad', description: 'Bad token.', filenameToken: 'SORT-APPROVED' }] }, 'development')).toThrow('filename token');
   });
 
   it('rejects unknown contribution tones and unbounded match values', () => {
