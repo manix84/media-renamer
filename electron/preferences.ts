@@ -15,6 +15,7 @@ export type PersistedPreferences = {
   completionReport?: boolean;
   completionReportAutoClose?: boolean;
   compactMultiEpisodeNames?: boolean;
+  duplicateFileAction?: 'rename' | 'delete' | 'hash';
   confirmBeforeRename?: boolean;
   showRenameProgressModal?: boolean;
   autoScrollRenameProgress?: boolean;
@@ -69,6 +70,7 @@ export function normalizePreferences(value: unknown): PersistedPreferences {
   if (typeof source.completionReport === 'boolean') result.completionReport = source.completionReport;
   if (typeof source.completionReportAutoClose === 'boolean') result.completionReportAutoClose = source.completionReportAutoClose;
   if (typeof source.compactMultiEpisodeNames === 'boolean') result.compactMultiEpisodeNames = source.compactMultiEpisodeNames;
+  if (source.duplicateFileAction === 'rename' || source.duplicateFileAction === 'delete' || source.duplicateFileAction === 'hash') result.duplicateFileAction = source.duplicateFileAction;
   if (typeof source.confirmBeforeRename === 'boolean') result.confirmBeforeRename = source.confirmBeforeRename;
   if (typeof source.showRenameProgressModal === 'boolean') result.showRenameProgressModal = source.showRenameProgressModal;
   if (typeof source.autoScrollRenameProgress === 'boolean') result.autoScrollRenameProgress = source.autoScrollRenameProgress;
@@ -135,14 +137,33 @@ export function normalizePreferences(value: unknown): PersistedPreferences {
     }).slice(0, 100);
   }
   if (Array.isArray(source.savedEpisodeTemplates)) {
-    result.savedEpisodeTemplates = source.savedEpisodeTemplates.flatMap((value) => {
+    const templates = source.savedEpisodeTemplates.flatMap((value): SavedEpisodeTemplate[] => {
       if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
       const item = value as Record<string, unknown>;
       if (typeof item.id !== 'string' || !item.id || item.id.length > 200
         || typeof item.name !== 'string' || item.name.length > 200
         || typeof item.template !== 'string' || !item.template || item.template.length > 32_768
         || typeof item.updatedAt !== 'number' || !Number.isFinite(item.updatedAt)) return [];
-      return [{ id: item.id, name: item.name.trim(), mediaKind: (item.mediaKind ?? 'shows') as SavedEpisodeTemplate['mediaKind'], template: item.template, updatedAt: item.updatedAt }];
+      const legacyMovie = item.id === 'default-movies-template'
+        || (/\{\{[#^/]?movie\./i.test(item.template) && !/\{\{[#^/]?(?:show|episode)\./i.test(item.template));
+      const mediaKind = item.mediaKind === 'movies' || legacyMovie ? 'movies' : 'shows';
+      return [{ id: item.id, name: item.name.trim(), mediaKind, template: item.template, updatedAt: item.updatedAt }];
+    });
+    // Keep custom names and the latest edit when older saves repeat an ID.
+    const byId = new Map<string, SavedEpisodeTemplate>();
+    for (const template of templates) {
+      const previous = byId.get(template.id);
+      if (!previous || template.updatedAt > previous.updatedAt) byId.set(template.id, template);
+    }
+    const namedFormats = new Set([...byId.values()].filter((item) => item.name)
+      .map((item) => JSON.stringify([item.mediaKind, item.template])));
+    const seen = new Set<string>();
+    result.savedEpisodeTemplates = [...byId.values()].filter((item) => {
+      const format = JSON.stringify([item.mediaKind, item.template]);
+      const key = JSON.stringify([format, item.name]);
+      if ((!item.name && namedFormats.has(format)) || seen.has(key)) return false;
+      seen.add(key);
+      return true;
     }).slice(0, 100);
   }
   if (Array.isArray(source.showRules)) {

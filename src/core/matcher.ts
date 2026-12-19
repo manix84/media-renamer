@@ -1,6 +1,6 @@
 import type { Episode, FileMatch, MatchCandidate } from './types';
 import { parseReleaseTags } from './releaseTags';
-import { parseEpisodeCodes, parseFolderEpisode, parseSpecialEpisode, parseStandaloneEpisode } from './episodeCode';
+import { parseEpisodeCode, parseEpisodeCodes, parseFolderEpisode, parseSpecialEpisode, parseStandaloneEpisode } from './episodeCode';
 
 const stopWords = new Set(['a', 'an', 'and', 'of', 'the', 'to', 'in', 'part', 'episode']);
 
@@ -31,9 +31,10 @@ function titleSimilarity(filename: string, title: string, showTitle?: string): n
 }
 
 function hasEpisodeTitleEvidence(filename: string, showTitle: string | undefined, episodeNumbers: number[]): boolean {
-  const leaf = (filename.split(/[\\/]/).pop() ?? filename)
-    .replace(/\.[a-z0-9]{2,5}$/i, '')
-    .replace(/\[[^\]]*\]|\([^)]*(?:\b(?:2160p|1080p|720p|576p|480p|web|blu[ ._-]?ray|dvd|x26[45]|h26[45]|hevc|av1|aac|ac3|eac3|dts)\b)[^)]*\)/gi, ' ');
+  const basename = filename.split(/[\\/]/).pop() ?? filename;
+  const leaf = basename.replace(/\.[a-z0-9]{2,5}$/i, '')
+    .slice(parseEpisodeCode(basename)?.titleSeasonEnd ?? 0)
+    .replace(/\[[^\]]*\]|\([^)]*(?:\b(?:2160p|1080p|720p|576p|480p|web|blu[ ._-]?ray|dvd|x26[45]|h26[45]|hevc|av1|aac|ac3|eac3|dts)\b|bd(?:2160p|1080p|720p|576p|480p))[^)]*\)/gi, ' ');
   const showTokens = new Set(showTitle ? normalizeTitle(showTitle) : []);
   const release = parseReleaseTags(filename);
   const releaseTokens = new Set(normalizeTitle([
@@ -102,7 +103,7 @@ export function rankEpisodes(filename: string, episodes: Episode[], useTitle = t
   const numberedMatches = numbered?.episodeNumbers.map((number) => episodes.find((episode) => episode.season === numbered.season && episode.number === number));
   const completeNumberedMatch = numberedMatches?.every((episode): episode is Episode => Boolean(episode)) ? numberedMatches as Episode[] : undefined;
   const filenameHasEpisodeTitle = hasEpisodeTitleEvidence(filename, showTitle, numbered?.episodeNumbers ?? []);
-  const numberOnlyEvidence = Boolean(numbered && completeNumberedMatch && ['season', 'folder', 'special', 'cumulative'].includes(numbered.evidence) && !filenameHasEpisodeTitle);
+  const numberOnlyEvidence = Boolean(numbered && completeNumberedMatch && !filenameHasEpisodeTitle);
   return episodes
     .map((episode) => {
       const reasons: string[] = [];
@@ -145,10 +146,23 @@ export function rankEpisodes(filename: string, episodes: Episode[], useTitle = t
 }
 
 export function matchFile(path: string, episodes: Episode[], useTitle = true, confidenceThreshold = 0.8, showTitle?: string, durationSeconds?: number, embeddedTitle?: string): FileMatch {
-  const filename = path.split(/[\\/]/).pop() ?? path;
-  const alternatives = rankEpisodes(filename, episodes, useTitle, showTitle, durationSeconds, path, embeddedTitle);
+  const parts = path.split(/[\\/]/);
+  const filename = parts.pop() ?? path;
+  const stem = filename.replace(/\.[^.]+$/, '');
+  const tags = parseReleaseTags(path);
+  const cleanOpeningOrEnding = /(?:^|[^a-z0-9])nc(?:op|ed)(?:[ ._-]*\d+(?:v\d+)?)?(?:$|[^a-z0-9])/i.test(stem);
+  const bonusLabel = /(?:^|[^a-z0-9])(?:featurettes?|behind[ ._-]+the[ ._-]+scenes|deleted[ ._-]+scenes?)(?:$|[^a-z0-9])/i;
+  const hasEpisodeMarker = parseEpisodeCodes(stem).length || parseSpecialEpisode(stem) || parseStandaloneEpisode(stem) || parseFolderEpisode(path);
+  let candidates = episodes;
+  if (cleanOpeningOrEnding || (!hasEpisodeMarker && (bonusLabel.test(stem) || parts.some((part) => /^(?:featurettes?|extras|bonus(?:[ ._-]+features)?|behind[ ._-]+the[ ._-]+scenes|deleted[ ._-]+scenes)$/i.test(part))))) {
+    candidates = cleanOpeningOrEnding ? [] : episodes.filter((episode) => episode.season === 0
+      && [episode.title, ...(episode.alternateTitles ?? [])].some((title) =>
+        titleSimilarity(stem, title, showTitle) >= .9 || Boolean(embeddedTitle && titleSimilarity(embeddedTitle, title, showTitle) >= .9)));
+    if (!candidates.length) return { path, filename, tags, alternatives: [], status: 'unmatched', likelyFeaturette: true };
+  }
+  const alternatives = rankEpisodes(filename, candidates, useTitle, showTitle, durationSeconds, path, embeddedTitle);
   const match = alternatives[0];
   const threshold = Math.min(1, Math.max(0, confidenceThreshold));
   const status = !match || match.score < 0.34 ? 'unmatched' : match.score >= threshold ? 'confident' : 'review';
-  return { path, filename, tags: parseReleaseTags(path), match, alternatives: alternatives.slice(1, 4), status };
+  return { path, filename, tags, match, alternatives: alternatives.slice(1, 4), status };
 }

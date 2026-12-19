@@ -1,10 +1,10 @@
-# Media Renamer extension examples
+# 🧩 Media Renamer extension examples
 
 This directory is the extension SDK example catalogue. Media Renamer **never auto-discovers this directory**, so examples do not become part of development or release builds merely because they exist in the repository.
 
 To try a runnable example, either install its directory from **Preferences → Extensions** or copy it into `extensions-dev/` while developing. Do not point `MEDIA_RENAMER_DEV_EXTENSIONS` at this whole catalogue unless you intentionally want every runnable example loaded.
 
-## Example status
+## 📋 Example status
 
 Every example README uses one of these labels:
 
@@ -12,7 +12,7 @@ Every example README uses one of these labels:
 - **Design example** — documents a planned, security-reviewed host capability. It cannot be installed and must not use the installable manifest filename.
 - **Contract example** — illustrates a supported declaration whose live privileged execution is not exposed yet. It uses a filename such as `manifest.example.json`, never the installable manifest filename.
 
-## Extension types
+## 🧩 Extension types
 
 | Type | What it contributes | Example | Roadmap stage |
 | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ Every example README uses one of these labels:
 | Destination adapter | Hardlink, reflink, NAS, removable, server, or cloud output | `destination-adapter` | 6 |
 | Policy and approval | Ratings, destinations, overwrite rules, and household approval | `policy-approval` | 7 |
 
-## Rules for examples
+## 📏 Rules for examples
 
 1. Never put an unsupported capability in `media-renamer-extension.json`.
 2. Use neutral paths and fake credentials.

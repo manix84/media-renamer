@@ -1,4 +1,4 @@
-# Extensions
+# 🔌 Extensions
 
 Media Renamer has an installable, versioned extension system. The application runs normally with no extensions, and every installed package is disabled until the user enables it.
 

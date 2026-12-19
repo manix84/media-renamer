@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { watch } from 'node:fs';
 import path from 'node:path';
+import { createServer } from 'vite';
 
 const root = process.cwd();
 const executable = (name) => path.join(root, 'node_modules', '.bin', `${name}${process.platform === 'win32' ? '.cmd' : ''}`);
@@ -40,9 +41,15 @@ async function compileAndRestart() {
   }
 }
 
-const waitCode = await run(executable('wait-on'), ['tcp:5173']);
-if (waitCode !== 0) process.exit(waitCode);
-launchElectron();
+const server = await createServer();
+await server.listen();
+const [devUrl] = server.resolvedUrls?.local ?? [];
+if (!devUrl) {
+  await server.close();
+  throw new Error('Vite did not report a local development URL.');
+}
+electronEnvironment.VITE_DEV_SERVER_URL = devUrl;
+server.printUrls();
 
 const watcher = watch(path.join(root, 'electron'), { recursive: true }, (_event, filename) => {
   if (!filename || (!filename.endsWith('.ts') && !filename.endsWith('.cts'))) return;
@@ -50,11 +57,13 @@ const watcher = watch(path.join(root, 'electron'), { recursive: true }, (_event,
   restartTimer = setTimeout(() => void compileAndRestart(), 120);
 });
 
-function shutdown() {
+async function shutdown() {
   clearTimeout(restartTimer);
   watcher.close();
   electron?.kill('SIGTERM');
+  await server.close();
 }
 
 process.once('SIGINT', shutdown);
 process.once('SIGTERM', shutdown);
+launchElectron();

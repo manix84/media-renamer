@@ -1,8 +1,8 @@
-# Install or run Media Renamer
+# 📦 Install or run Media Renamer
 
 Media Renamer is free, open-source software. Windows and macOS releases are currently **unsigned**, so those operating systems may show an unfamiliar-publisher warning even when the download is genuine. Download only from the [official GitHub Releases page](https://github.com/manix84/media-renamer/releases) and verify the checksum before continuing.
 
-## Contents
+## 🧭 Contents
 
 - [Install Media Renamer](#install-media-renamer)
   - [Windows installer](#windows-installer)
@@ -18,13 +18,17 @@ Media Renamer is free, open-source software. Windows and macOS releases are curr
 
 ---
 
-# Install Media Renamer
+<a id="install-media-renamer"></a>
+
+# 📦 Install Media Renamer
 
 Choose this section when you want Media Renamer integrated with the computer. Installed editions keep preferences, history, caches, and extensions in your operating-system user profile.
 
 > **Install and Portable are different downloads.** Installers belong in this section. If you want the app and its data to travel together on a removable drive, skip to [Portable Media Renamer](#portable-media-renamer).
 
-## Windows installer
+<a id="windows-installer"></a>
+
+## 🪟 Windows installer
 
 Download the file ending in **`win-x64-unsigned-installer.msi`**.
 
@@ -35,7 +39,9 @@ Download the file ending in **`win-x64-unsigned-installer.msi`**.
 
 The word `unsigned` in the filename is intentional. It means the installer does not carry a paid Microsoft-trusted publisher certificate; it does not mean the download failed verification.
 
-## macOS installer
+<a id="macos-installer"></a>
+
+## 🍎 macOS installer
 
 Download the smaller **`mac-arm64-unsigned-installer.dmg`** on Apple silicon. Download **`mac-universal-unsigned-installer.dmg`** if you need one copy that runs natively on both Apple silicon and Intel Macs.
 
@@ -48,7 +54,9 @@ Do not disable Gatekeeper globally and do not paste commands that remove quarant
 
 If macOS says the app is **damaged** rather than merely from an unidentified developer, report it as a packaging problem.
 
-## Linux installation
+<a id="linux-installation"></a>
+
+## 🐧 Linux installation
 
 Linux releases are not subject to the Apple or Microsoft publisher warnings. Pick the package for your distribution:
 
@@ -57,7 +65,9 @@ Linux releases are not subject to the Apple or Microsoft publisher warnings. Pic
 - **openSUSE:** download the `.rpm`. Terminal equivalent: `sudo zypper install ./Media-Renamer-*.rpm`.
 - **Other x86-64 desktop distributions:** the `.AppImage` is install-free. Mark it executable with `chmod +x Media-Renamer-*.AppImage`, then run it. The standard AppImage stores data in the current computer's user profile; it is not the portable-data edition.
 
-## Verify a download
+<a id="verify-a-download"></a>
+
+## ✅ Verify a download
 
 Every release includes `SHA256SUMS.txt` and GitHub build provenance. Compare the downloaded file's checksum with its entry in `SHA256SUMS.txt`.
 
@@ -85,7 +95,9 @@ With GitHub CLI installed, you can additionally verify that an artifact came fro
 gh attestation verify "<downloaded file>" --repo manix84/media-renamer
 ```
 
-## What the app looks like
+<a id="what-the-app-looks-like"></a>
+
+## 🖼️ What the app looks like
 
 After the operating-system prompt is cleared, the installed and portable editions open the same Media Renamer workspace:
 
@@ -93,13 +105,17 @@ After the operating-system prompt is cleared, the installed and portable edition
 
 ---
 
-# Portable Media Renamer
+<a id="portable-media-renamer"></a>
+
+# 💼 Portable Media Renamer
 
 Choose this section when you want **the app and its data to stay together**. Portable editions keep preferences, rename history, caches, and installed extensions in a data folder beside the app. Extract or place them in a writable folder and keep the complete bundle together.
 
 > **Portable editions are not installers.** Do not copy the portable app into Applications or Program Files and expect installed-app behavior. Use its supplied launcher where one is included.
 
-## Windows portable
+<a id="windows-portable"></a>
+
+## 🪟 Windows portable
 
 Download **`win-x64-unsigned-portable.exe`** and place it in a writable folder.
 
@@ -109,7 +125,9 @@ Download **`win-x64-unsigned-portable.exe`** and place it in a writable folder.
 
 Do not run the portable EXE from a read-only location. It is unsigned and shows the same publisher warning as the Windows installer.
 
-## macOS portable
+<a id="macos-portable"></a>
+
+## 🍎 macOS portable
 
 Download the matching **`mac-arm64-unsigned-portable.zip`** for Apple silicon, or **`mac-universal-unsigned-portable.zip`** for a portable folder that runs natively on both Apple silicon and Intel Macs, then extract it.
 
@@ -119,7 +137,9 @@ Download the matching **`mac-arm64-unsigned-portable.zip`** for Apple silicon, o
 
 The portable app is ad-hoc signed but has no Apple Developer ID signature and is not notarised. The first launch may briefly open Terminal because the `.command` launcher supplies the portable data location.
 
-## Linux portable
+<a id="linux-portable"></a>
+
+## 🐧 Linux portable
 
 Download and extract **`linux-x86_64-portable.tar.gz`**.
 
@@ -129,6 +149,8 @@ Download and extract **`linux-x86_64-portable.tar.gz`**.
 
 The launcher uses AppImage extract-and-run mode, so FUSE and package installation are not required. A USB drive mounted with execution disabled cannot launch Linux applications; copy the folder to a Linux filesystem or remount the drive with execution allowed.
 
-## Portable data and credentials
+<a id="portable-data-and-credentials"></a>
+
+## 🔐 Portable data and credentials
 
 The portable data folder contains normal preferences, rename history, caches, and extensions. Credentials are protected by the operating system and may need to be entered again after moving the bundle to another computer. Back up the entire portable folder before replacing or deleting it.

@@ -1,4 +1,4 @@
-# Support
+# 💬 Support
 
 Media Renamer is currently pre-release software maintained on a best-effort basis.
 

@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { automaticMetadataBoolean } from './index';
 import { resolveExtensionBadges, resolveExtensionDestination, resolveExtensionMediaSettings, resolveExtensionMetadataBooleanFields, resolveExtensionWarnings, type ExtensionMediaContext, type InstalledExtension } from './index';
+
+it('applies opt-in size thresholds strictly below the configured decimal MB value', () => {
+  const field = { key: 'sort-approved', defaultBelowMb: 250 };
+  const enabled = { 'auto-below-mb.sort-approved': 'on' };
+  expect(automaticMetadataBoolean(field, {}, 1)).toBe(false);
+  expect(automaticMetadataBoolean(field, enabled, undefined)).toBe(false);
+  expect(automaticMetadataBoolean(field, enabled, 249_999_999)).toBe(true);
+  expect(automaticMetadataBoolean(field, enabled, 250_000_000)).toBe(false);
+  expect(automaticMetadataBoolean(field, { ...enabled, 'below-mb.sort-approved': '600' }, 550_000_000)).toBe(true);
+  expect(automaticMetadataBoolean(field, { ...enabled, 'below-mb.sort-approved': '0' }, 0)).toBe(false);
+});
 
 const animeExtension: InstalledExtension = {
   apiVersion: 1,

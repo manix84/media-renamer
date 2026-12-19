@@ -10,7 +10,7 @@
   "main": "dist-electron/main.js",
   "type": "module",
   "scripts": {
-    "dev": "npm run build:electron && concurrently -k \"vite\" \"npm:electron:watch\"",
+    "dev": "npm run build:electron && npm run electron:watch",
     "dev:electron": "npm run dev",
     "electron:watch": "node scripts/dev-electron.mjs",
     "build:electron": "tsc -p electron/tsconfig.json",
@@ -33,6 +33,7 @@
     "@codemirror/search": "^6.7.2",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
+    "@mdi/js": "7.4.47",
     "codemirror": "^6.0.2",
     "lucide-react": "latest",
     "react": "latest",

@@ -16,6 +16,39 @@ afterEach(async () => {
 });
 
 describe('rename execution', () => {
+  it.each([true, false])('checks an earlier batch destination before deleting a collision (identical: %s)', async (identical) => {
+    const root = await temporaryDirectory();
+    const first = path.join(root, 'first.mkv');
+    const second = path.join(root, 'second.mkv');
+    const target = path.join(root, 'Movie.mkv');
+    const numbered = path.join(root, 'Movie (2).mkv');
+    await fs.promises.writeFile(first, 'original');
+    await fs.promises.writeFile(second, identical ? 'original' : 'distinct');
+    const { operation } = await executeRenamePlan([
+      { sourcePath: first, targetPath: target },
+      { sourcePath: second, targetPath: numbered },
+    ], path.join(root, 'history'), undefined, {
+      hashCollisions: new Map([[second, { originals: [{ sourcePath: second, targetPath: target }], generatedSources: [] }]]),
+    });
+    expect(operation.status).toBe('completed');
+    expect(operation.deletedDuplicateFiles ?? []).toEqual(identical ? [second] : []);
+    await expect(fs.promises.readFile(target, 'utf8')).resolves.toBe('original');
+    if (identical) await expect(fs.promises.stat(numbered)).rejects.toMatchObject({ code: 'ENOENT' });
+    else await expect(fs.promises.readFile(numbered, 'utf8')).resolves.toBe('distinct');
+  });
+  it('permanently removes explicitly selected duplicate sources while keeping the destination', async () => {
+    const root = await temporaryDirectory();
+    const source = path.join(root, 'incoming.mkv');
+    const destination = path.join(root, 'library.mkv');
+    await Promise.all([fs.promises.writeFile(source, 'duplicate'), fs.promises.writeFile(destination, 'existing')]);
+
+    const executed = await executeRenamePlan([], path.join(root, 'history'), undefined, { duplicateDeletePaths: [source] });
+
+    await expect(fs.promises.stat(source)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(fs.promises.readFile(destination, 'utf8')).resolves.toBe('existing');
+    expect(executed.operation.deletedDuplicateFiles).toEqual([source]);
+    expect(executed.operation.items).toEqual([]);
+  });
   it('reports incremental byte progress while copying a file', async () => {
     const root = await temporaryDirectory();
     const source = path.join(root, 'source.bin');

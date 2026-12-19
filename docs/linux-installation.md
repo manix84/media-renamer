@@ -1,4 +1,4 @@
-# Install Media Renamer on Linux
+# 🐧 Install Media Renamer on Linux
 
 > The canonical cross-platform instructions now live in the [Installation guide](../INSTALLATION.md). The detailed Linux notes below remain as a supplementary reference.
 
@@ -13,7 +13,7 @@ Linux releases include the application runtime; users do not need Node.js, npm, 
 
 The initial packaged-distribution support covers Debian/Ubuntu derivatives, Fedora/RHEL derivatives, and openSUSE. The AppImage remains the fallback for other x86-64 desktop distributions. Additional native package formats can be considered in response to user requests.
 
-## AppImage — install-free, with machine-local data
+## 📦 AppImage — install-free, with machine-local data
 
 1. Download the `.AppImage` file for your release.
 2. In the file's **Properties**, allow it to run as a program. From a terminal, the equivalent is `chmod +x Media-Renamer-*.AppImage`.
@@ -23,7 +23,7 @@ The AppImage executable can be moved and does not require installation, but it i
 
 A desktop integration tool such as AppImageLauncher may optionally add it to the application menu.
 
-## Debian / Ubuntu package
+## 📦 Debian / Ubuntu package
 
 1. Download the `.deb` file for your release.
 2. Open it with the system's software installer and select **Install**.
@@ -31,7 +31,7 @@ A desktop integration tool such as AppImageLauncher may optionally add it to the
 
 The command-line equivalent is `sudo apt install ./Media-Renamer-*.deb`. Using `apt` this way lets the system install any required operating-system libraries.
 
-## Fedora / RHEL / openSUSE package
+## 📦 Fedora / RHEL / openSUSE package
 
 1. Download the `.rpm` file for your release.
 2. Open it with the system's software installer and select **Install**.
@@ -39,7 +39,7 @@ The command-line equivalent is `sudo apt install ./Media-Renamer-*.deb`. Using `
 
 On Fedora or RHEL, the command-line equivalent is `sudo dnf install ./Media-Renamer-*.rpm`. On openSUSE, use `sudo zypper install ./Media-Renamer-*.rpm`. Both commands allow the system package manager to install required operating-system libraries.
 
-## USB-portable bundle — carries its data
+## 💼 USB-portable bundle — carries its data
 
 1. Download and extract the `linux-x86_64-portable.tar.gz` file onto the USB stick.
 2. Keep **Media Renamer.AppImage**, **Run Media Renamer.sh**, and the **data** folder together.
@@ -49,13 +49,13 @@ No dependency installation is required: the launcher uses AppImage extract-and-r
 
 Extension credentials are the exception: they use operating-system encryption and may need to be entered again on another computer. A USB drive mounted with execution disabled cannot run Linux applications directly; copy the folder to a Linux filesystem or remount the drive with execution allowed.
 
-## Extensions
+## 🔌 Extensions
 
 Open **Preferences → Extensions** in Media Renamer. Use **Install extension** to choose a downloaded extension folder, or select **Open extensions folder** to see the personal extension location, a short guide, and a starter manifest.
 
 This personal folder is kept outside the installed application, so application upgrades do not remove user-installed extensions. Every extension starts disabled and must be enabled explicitly in Preferences.
 
-## Build the Linux installers
+## 🛠️ Build the Linux installers
 
 On an x64 Linux build machine with Node.js 22 installed:
 

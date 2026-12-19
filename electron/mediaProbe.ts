@@ -56,20 +56,28 @@ const language3By2: Record<string, string> = {
 const terminologyAliases: Record<string, string> = { alb: 'sqi', arm: 'hye', baq: 'eus', bur: 'mya', chi: 'zho', cze: 'ces', dut: 'nld', fre: 'fra', geo: 'kat', ger: 'deu', gre: 'ell', ice: 'isl', mac: 'mkd', mao: 'mri', may: 'msa', per: 'fas', rum: 'ron', slo: 'slk', tib: 'bod', wel: 'cym' };
 const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
 
+function languageFromValue(value?: string, embedded = false): AudioLanguage | undefined {
+  const normalized = value?.trim().toLocaleLowerCase().replaceAll('_', '-');
+  if (!normalized) return undefined;
+  const candidates = Object.entries(language3By2).flatMap(([code2, code3]) => {
+    const name = languageNames.of(code2)?.toLocaleLowerCase();
+    return [code2, code3, ...Object.entries(terminologyAliases).filter(([, canonical]) => canonical === code3).map(([alias]) => alias), ...(name ? [name] : [])]
+      .map((alias) => ({ alias, code2, code3 }));
+  });
+  const exact = normalized.split('-')[0];
+  const match = candidates.find(({ alias }) => embedded
+    ? alias.length >= 3 && new RegExp(`(?:^|[^a-z])${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-z])`, 'i').test(normalized)
+    : alias === exact);
+  if (!match || match.code3 === 'und') return undefined;
+  const display = languageNames.of(match.code2);
+  return { name: display && display !== match.code2 ? display : match.code3.toUpperCase(), code3: match.code3, code2: match.code2 };
+}
+
 function audioLanguages(streams: ProbeStream[]): AudioLanguage[] | undefined {
   const found = streams.flatMap((stream) => {
     if (stream.codec_type !== 'audio') return [];
-    const raw = stream.tags?.language?.trim().toLocaleLowerCase();
-    if (!raw || raw === 'und' || !/^[a-z]{2,3}$/.test(raw)) return [];
-    let code2: string | undefined;
-    try {
-      const canonical = new Intl.Locale(raw).language;
-      if (/^[a-z]{2}$/.test(canonical)) code2 = canonical;
-    } catch { return []; }
-    const code3 = raw.length === 3 ? terminologyAliases[raw] ?? raw : language3By2[raw];
-    if (!code3) return [];
-    const display = languageNames.of(code2 ?? code3);
-    return [{ name: display && display !== code2 && display !== code3 ? display : code3.toUpperCase(), code3, ...(code2 ? { code2 } : {}) }];
+    const language = languageFromValue(stream.tags?.language) ?? languageFromValue(stream.tags?.title, true);
+    return language ? [language] : [];
   });
   const unique = [...new Map(found.map((language) => [`${language.code2 ?? ''}:${language.code3}`, language])).values()];
   return unique.length ? unique : undefined;

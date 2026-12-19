@@ -4,6 +4,17 @@ This file is the source of truth for user-facing release notes. Add noteworthy c
 
 ## [Unreleased]
 
+### Added
+
+- Import and export preferences as timestamped JSON backups, with a warning before replacing settings.
+- Configure TMDB and TVDB credentials in Preferences when needed.
+
+### Fixed
+
+- Clean up duplicate template favourites and restore movie templates to the Movies tab.
+- Load bundled About artwork in packaged builds.
+- Improve movie matching, episode code detection, audio language display, and duplicate file handling.
+
 ## [0.10.0] - 2026-11-20
 
 ### Added

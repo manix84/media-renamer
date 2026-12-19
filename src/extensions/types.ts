@@ -95,6 +95,7 @@ export interface ExtensionManifest {
   name: string;
   version: string;
   description: string;
+  icon?: string;
   settings: ExtensionSetting[];
   match: ExtensionMatchClause;
   anyOf?: ExtensionMatchClause[];
@@ -105,6 +106,7 @@ export interface ExtensionManifest {
     label: string;
     description: string;
     filenameToken: string;
+    defaultBelowMb?: number;
   }>;
   capabilities?: ExtensionCapability[];
   metadataAdapters?: ExtensionMetadataAdapter[];

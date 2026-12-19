@@ -1,4 +1,4 @@
-# Media Renamer extensions
+# 🔌 Media Renamer extensions
 
 Extensions are optional packages that add classification, badges, settings, and destination routing without becoming part of Media Renamer itself. A normal installation works with no extensions. Users choose what to install and every extension starts disabled.
 
@@ -8,7 +8,7 @@ See the ordered [extension development roadmap](ROADMAP.md) for planned metadata
 
 ![An extension package passing through Media Renamer's security boundary and routing media to separate libraries](images/extension-security-routing.png)
 
-## Install an extension
+## 📦 Install an extension
 
 1. Open **Preferences → Extensions**.
 2. Select **Install extension**.
@@ -30,9 +30,9 @@ There are three package sources:
 
 Later sources override an earlier package with the same ID. This lets a development package replace a preinstalled version while testing. Development discovery is disabled in packaged builds.
 
-## Create an extension step by step
+## 🛠️ Create an extension step by step
 
-### 1. Create a package directory
+### 📁 1. Create a package directory
 
 ```text
 my-extension/
@@ -41,7 +41,7 @@ my-extension/
 
 Packages are limited to 200 regular files and 10 MiB. Symbolic links are rejected.
 
-### 2. Add a manifest
+### 📄 2. Add a manifest
 
 ```json
 {
@@ -82,7 +82,7 @@ Packages are limited to 200 regular files and 10 MiB. Symbolic links are rejecte
 }
 ```
 
-### 3. Understand matching
+### 🔎 3. Understand matching
 
 - Conditions inside `match` are all required.
 - When `anyOf` is present, at least one of its clauses must also match.
@@ -97,7 +97,7 @@ Packages are limited to 200 regular files and 10 MiB. Symbolic links are rejecte
 
 The example means: genre 16 **and** either Japanese original language **or** Japanese origin country.
 
-### 4. Add settings, badges, and destinations
+### ⚙️ 4. Add settings, badges, and destinations
 
 `settings` currently supports host-rendered `directory` controls. A destination references a declared setting by key. `show` and `movie` destinations are independent. `badges` are displayed on matching media rows only while the extension is enabled and may use `neutral`, `info`, `success`, `warning`, or `danger` semantic tones. `warnings` use `info`, `warning`, or `danger`; they are informational and cannot block a rename.
 
@@ -107,7 +107,7 @@ A tab may declare `defaultFolderTemplate` and `defaultFileTemplate`. These becom
 
 `metadataBooleanFields` adds opt-in boolean controls to **Edit metadata** for media matched by an enabled extension. Each field has a stable key, label, description, and a bounded uppercase bracketed `filenameToken`. Checked tokens are stored separately from release `FLAGS` and appended immediately before the file extension.
 
-### 5. Run it during development
+### ▶️ 5. Run it during development
 
 Put the package in:
 
@@ -129,7 +129,7 @@ MEDIA_RENAMER_DEV_EXTENSIONS=/absolute/path/to/packages npm run dev
 
 The path may point at one package or a directory containing several package directories.
 
-### 6. Test the installed flow
+### 🧪 6. Test the installed flow
 
 Run the app, use **Install extension**, select the package directory, enable it, choose its folders, and verify the badge and planned destination before renaming. Run the complete project gate before distributing a package:
 
@@ -137,7 +137,7 @@ Run the app, use **Install extension**, select the package directory, enable it,
 npm run check
 ```
 
-## Manifest reference
+## 📚 Manifest reference
 
 | Field | Required | Meaning |
 | --- | --- | --- |
@@ -146,6 +146,7 @@ npm run check
 | `name` | Yes | User-facing package name |
 | `version` | Yes | Package version shown in Preferences |
 | `description` | Yes | Short explanation shown before enablement |
+| `icon` | No | Host-rendered monochrome MDI icon name for the Extensions card |
 | `settings` | Yes | Host-rendered settings; may be empty |
 | `match` | Yes | Required metadata clause |
 | `anyOf` | No | Alternative additional clauses |
@@ -159,7 +160,11 @@ npm run check
 
 Unknown, malformed, oversized, or incompatible packages are ignored during discovery. They remain on disk so their author can repair them.
 
-## Host API and commands
+Supported icon names are `mdi:animation-play-outline`, `mdi:home-assistant`,
+`mdi:tag-check-outline`, and `mdi:puzzle-outline`. A missing or unsupported
+name uses the puzzle icon. The app supplies the icon shape and theme colour.
+
+## 🔌 Host API and commands
 
 Version 1 deliberately exposes a small declarative API:
 
@@ -183,7 +188,7 @@ The host-owned credential vault is also implemented as an internal foundation. S
 
 There is currently **no command for arbitrary JavaScript, shell commands, direct filesystem access, raw Electron IPC, silent rename execution, or arbitrary network proxying**. Installation does not grant any of those abilities.
 
-## Secure external command API design
+## 🔐 Secure external command API design
 
 External commands and code-capable extensions will be added only through a mediated host broker. The security contract is:
 
@@ -200,7 +205,7 @@ External commands and code-capable extensions will be added only through a media
 
 Planned broker commands include `media.inspect-summary`, `batch.add`, `batch.preview`, and `extension.status`. Commands such as `batch.execute`, filesystem mutation, shell execution, and arbitrary network proxying are not granted by default. The broker is not exposed until authentication, consent, revocation, and audit behavior are implemented and tested together.
 
-## Why version 1 is secure
+## 🛡️ Why version 1 is secure
 
 - Manifests are data, not executable code.
 - All input is parsed and normalized in Electron's main process.

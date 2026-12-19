@@ -1,11 +1,12 @@
-export type ParsedEpisodeCode = { season: number; episode: number; index: number };
+export type ParsedEpisodeCode = { season: number; episode: number; index: number; titleSeasonEnd?: number };
 export type ParsedStandaloneEpisode = { episode: number; index: number };
 export type ParsedSpecialEpisode = { episode: number; index: number };
 export type ParsedFolderEpisode = { season: number; episode: number };
 
 const episodeCodePattern = /(?:^|[ ._-])(?:s(\d{1,2})[ ._-]*e(\d{1,3})|(\d{1,2})[ ._-]*x[ ._-]*(?!26[45](?=$|[ ._-]))(\d{1,3})|s(\d{1,2})[ ._-]+(\d{1,3}))(?:v\d+)?(?=$|[ ._-])/i;
 const compactSeasonEpisodePattern = /(?:^|[ ._-])([1-9])(\d{2})(?=\s+-\s+\S)/;
-const standaloneEpisodePattern = /\s+-\s+(?:e(?:p(?:isode)?)?[ ._-]*)?(\d{1,3})(?:v\d+)?(?=\s*(?:-|\[|\(|$))/i;
+const standaloneEpisodePattern = /[ ._-]+-[ ._-]+(?:e(?:p(?:isode)?)?[ ._-]*)?(\d{1,3})(?:v\d+)?(?=[ ._-]*(?:-|\[|\(|$))/i;
+const titledSeasonPattern = /(?:^|[ ._-])season[ ._-]+(\d{1,2})$/i;
 const specialEpisodePattern = /(?:^|[ ._-])(?:sp|special|ova|oad)[ ._-]*(\d{1,3})(?=$|[ ._-])/i;
 const compactMultiEpisodePattern = /(?:^|[ ._-])s(\d{1,2})[ ._-]*e(\d{1,3})((?:[ ._-]*e\d{1,3})+)(?=$|[ ._-])/i;
 const rangedMultiEpisodePattern = /(?:^|[ ._-])s(\d{1,2})[ ._-]*e(\d{1,3})[ ._-]+e?(\d{1,3})(?=$|[ ._-])/i;
@@ -24,6 +25,11 @@ export function parseEpisodeCode(value: string): ParsedEpisodeCode | undefined {
       episode: Number(match[2] ?? match[4] ?? match[6]),
       index: match.index,
     };
+  }
+  const standalone = standaloneEpisodePattern.exec(value.replace(/\.[a-z0-9]{2,5}$/i, ''));
+  if (standalone) {
+    const season = titledSeasonPattern.exec(value.slice(0, standalone.index));
+    if (season) return { season: Number(season[1]), episode: Number(standalone[1]), index: season.index, titleSeasonEnd: standalone.index + standalone[0].length };
   }
   const compact = compactSeasonEpisodePattern.exec(value);
   if (!compact || Number(compact[2]) === 0) return undefined;

@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "media-renamer.anime",
   "name": "Anime libraries",
+  "icon": "mdi:animation-play-outline",
   "version": "1.0.0",
   "description": "Routes Japanese animated movies and shows into dedicated Plex libraries.",
   "settings": [

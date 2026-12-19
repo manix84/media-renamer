@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "media-renamer.sort-approved",
   "name": "Sort approval marker",
+  "icon": "mdi:tag-check-outline",
   "version": "1.0.0",
   "description": "Adds an explicit sorter approval marker to selected filenames.",
   "settings": [],
@@ -11,7 +12,8 @@
       "key": "sort-approved",
       "label": "Sort approved",
       "description": "Adds [SORT-APPROVED] so the sorter can bypass its minimum file-size limit.",
-      "filenameToken": "[SORT-APPROVED]"
+      "filenameToken": "[SORT-APPROVED]",
+      "defaultBelowMb": 250
     }
   ]
 }

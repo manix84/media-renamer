@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-import type { CompanionScan, Episode, ExtensionPreferences, MediaTechnicalTags, MovieDetails, MovieSearchResult, ProviderStatus, RenamePlanIssue, SavedBatchQueue, SavedLibraryRoot, SavedMatchDecision, ShowDetails, ShowMetadataAgent, ShowRule, ShowSearchResult } from './core/types';
+import type { CompanionScan, Episode, ExtensionPreferences, MediaTechnicalTags, MovieDetails, MovieSearchResult, ProviderCredentialStatus, ProviderStatus, RenamePlanIssue, SavedBatchQueue, SavedLibraryRoot, SavedMatchDecision, ShowDetails, ShowMetadataAgent, ShowRule, ShowSearchResult } from './core/types';
 import type { DebugEntry, DebugLevel } from './DebugConsole';
 import type { InstalledExtension } from './extensions/types';
 
@@ -15,6 +15,7 @@ type RenameOperationRecord = {
     sourceDirectoryCleanupWarnings?: string[];
     externalLogPath?: string;
     externalLogWarning?: string;
+    deletedDuplicateFiles?: string[];
   };
   logPath: string;
 };
@@ -27,6 +28,7 @@ declare global {
       getAppVersion(): Promise<string>;
       showTestNotification(kind: 'success' | 'stopped' | 'error'): Promise<boolean>;
       listExtensions(): Promise<InstalledExtension[]>;
+      mediaSize(filePath: string): Promise<number | undefined>;
       installExtension(): Promise<InstalledExtension | undefined>;
       uninstallExtension(id: string): Promise<void>;
       openExtensionsDirectory(): Promise<void>;
@@ -41,6 +43,7 @@ declare global {
         completionReport?: boolean;
         completionReportAutoClose?: boolean;
         compactMultiEpisodeNames?: boolean;
+        duplicateFileAction?: 'rename' | 'delete' | 'hash';
         confirmBeforeRename?: boolean;
         showRenameProgressModal?: boolean;
         autoScrollRenameProgress?: boolean;
@@ -81,6 +84,7 @@ declare global {
         completionReport?: boolean;
         completionReportAutoClose?: boolean;
         compactMultiEpisodeNames?: boolean;
+        duplicateFileAction?: 'rename' | 'delete' | 'hash';
         confirmBeforeRename?: boolean;
         showRenameProgressModal?: boolean;
         autoScrollRenameProgress?: boolean;
@@ -114,6 +118,11 @@ declare global {
         titleMatching?: boolean;
         tvBaseFolder?: string;
       }): Promise<void>;
+      exportPreferences(): Promise<string | undefined>;
+      importPreferences(): Promise<{ filePath: string; preferences: Record<string, unknown> } | undefined>;
+      providerCredentialStatus(): Promise<ProviderCredentialStatus>;
+      setProviderCredential(name: 'TMDB_ACCESS_TOKEN' | 'TVDB_API_KEY' | 'TVDB_SUBSCRIBER_PIN', value: string): Promise<void>;
+      deleteProviderCredential(name: 'TMDB_ACCESS_TOKEN' | 'TVDB_API_KEY' | 'TVDB_SUBSCRIBER_PIN'): Promise<boolean>;
       pickFiles(): Promise<string[]>;
       pickFolders(): Promise<string[]>;
       pickDestinationFolder(kind?: 'TV' | 'Movie' | 'Log'): Promise<string | undefined>;
@@ -127,7 +136,7 @@ declare global {
       discoverCompanions(paths: string[]): Promise<CompanionScan>;
       preflightRenamePlan(items: Array<{ sourcePath: string; targetPath: string }>): Promise<RenamePlanIssue[]>;
       resolveRenameCollisions(groups: Array<{ items: Array<{ sourcePath: string; targetPath: string }>; progressGroupIndex?: number }>): Promise<Array<{ items: Array<{ sourcePath: string; targetPath: string }>; progressGroupIndex?: number }>>;
-      executeRenamePlan(groups: Array<{ items: Array<{ sourcePath: string; targetPath: string }>; progressGroupIndex?: number }>, options: { clearSourceJunk?: boolean; removeEmptySourceParents?: boolean; createExternalLog?: boolean; externalLogDirectory?: string; mediaKind: 'movies' | 'shows'; moveFiles?: boolean; completionNotification?: boolean }): Promise<RenameOperationRecord>;
+      executeRenamePlan(groups: Array<{ items: Array<{ sourcePath: string; targetPath: string }>; originalItems?: Array<{ sourcePath: string; targetPath: string }>; progressGroupIndex?: number; deleteDuplicate?: boolean }>, options: { clearSourceJunk?: boolean; removeEmptySourceParents?: boolean; createExternalLog?: boolean; externalLogDirectory?: string; mediaKind: 'movies' | 'shows'; moveFiles?: boolean; completionNotification?: boolean; duplicateFileAction?: 'rename' | 'delete' | 'hash' }): Promise<RenameOperationRecord>;
       controlRename(control: 'stop' | 'undo'): Promise<boolean>;
       getRenameStatus(): Promise<{ running: false } | { running: true; startedAt: number; mediaKind: 'movies' | 'shows'; moved: boolean; paths: string[]; control?: 'stop' | 'undo'; progress: { operation: 'rename' | 'undo'; completed: number; total: number; groupCompleted?: number; groupTotal?: number; groupIndex?: number; groupsTotal?: number; file?: { phase: 'preparing' | 'renaming' | 'copying' | 'flushing' | 'publishing' | 'removing-source'; sourcePath: string; targetPath: string; fraction: number; bytesCopied?: number; totalBytes?: number }; batchPhase?: 'preparing' | 'processing' | 'finalising'; updatedAt?: number } }>;
       getLastRenameOperation(): Promise<RenameOperationRecord | undefined>;

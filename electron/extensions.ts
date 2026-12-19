@@ -53,6 +53,7 @@ export interface InstalledExtensionManifest {
   name: string;
   version: string;
   description: string;
+  icon?: string;
   settings: Array<
     { key: string; type: 'directory'; label: string; description: string; pickerKind: 'TV' | 'Movie' }
     | { key: string; type: 'text' | 'secret'; label: string; description: string; placeholder?: string }
@@ -61,7 +62,7 @@ export interface InstalledExtensionManifest {
   anyOf?: ExtensionMatchClause[];
   badges?: Array<{ label: string; tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger' }>;
   warnings?: Array<{ message: string; tone: 'info' | 'warning' | 'danger' }>;
-  metadataBooleanFields?: Array<{ key: string; label: string; description: string; filenameToken: string }>;
+  metadataBooleanFields?: Array<{ key: string; label: string; description: string; filenameToken: string; defaultBelowMb?: number }>;
   capabilities?: Array<{ id: 'network.metadata' | 'home-assistant.statistics'; reason: string; origins?: string[] }>;
   metadataAdapters?: Array<{
     id: string;
@@ -187,7 +188,9 @@ export function normalizeExtensionManifest(value: unknown, source: ExtensionSour
       const key = identifier(field.key, 'metadata boolean field key');
       const filenameToken = shortText(field.filenameToken, 'metadata boolean filename token', 80);
       if (!/^\[[A-Z0-9][A-Z0-9-]*\]$/.test(filenameToken)) throw new Error('Extension metadata boolean filename token is invalid.');
-      return { key, label: shortText(field.label, 'metadata boolean field label', 100), description: shortText(field.description, 'metadata boolean field description', 300), filenameToken };
+      const defaultBelowMb = field.defaultBelowMb;
+      if (defaultBelowMb !== undefined && (typeof defaultBelowMb !== 'number' || !Number.isFinite(defaultBelowMb) || defaultBelowMb < 0)) throw new Error('Extension size threshold is invalid.');
+      return { key, label: shortText(field.label, 'metadata boolean field label', 100), description: shortText(field.description, 'metadata boolean field description', 300), filenameToken, defaultBelowMb };
     })
     : (() => { throw new Error('Extension metadata boolean fields are invalid.'); })();
   if (metadataBooleanFields && new Set(metadataBooleanFields.map((field) => field.key)).size !== metadataBooleanFields.length) throw new Error('Extension metadata boolean field keys must be unique.');
@@ -293,6 +296,7 @@ export function normalizeExtensionManifest(value: unknown, source: ExtensionSour
     name: shortText(item.name, 'name', 200),
     version: shortText(item.version, 'version', 100),
     description: shortText(item.description, 'description'),
+    ...(typeof item.icon === 'string' && /^mdi:[a-z0-9-]{1,80}$/.test(item.icon) ? { icon: item.icon } : {}),
     settings,
     match: matchClause(item.match),
     ...(anyOf?.length ? { anyOf } : {}),

@@ -2,6 +2,7 @@
   "apiVersion": 1,
   "id": "home-assistant-statistics",
   "name": "Home Assistant Statistics",
+  "icon": "mdi:home-assistant",
   "version": "1.1.0",
   "description": "Publishes aggregate rename statistics through Home Assistant MQTT Discovery. Requires the Home Assistant MQTT integration with discovery enabled.",
   "settings": [

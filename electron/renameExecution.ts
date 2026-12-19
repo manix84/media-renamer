@@ -20,10 +20,12 @@ export type RenameOperation = {
   sourceDirectoryCleanupWarnings?: string[];
   externalLogPath?: string;
   externalLogWarning?: string;
+  deletedDuplicateFiles?: string[];
 };
 
 export type RenameControl = 'stop' | 'undo';
-export type RenameExecutionOptions = { clearSourceJunk?: boolean; removeEmptySourceParents?: boolean; createExternalLog?: boolean; externalLogDirectory?: string; control?: () => RenameControl | undefined };
+export type HashCollision = { originals: RenamePreflightItem[]; generatedSources: string[] };
+export type RenameExecutionOptions = { clearSourceJunk?: boolean; removeEmptySourceParents?: boolean; createExternalLog?: boolean; externalLogDirectory?: string; duplicateDeletePaths?: string[]; hashCollisions?: Map<string, HashCollision>; control?: () => RenameControl | undefined };
 export type RenameFilePhase = 'preparing' | 'renaming' | 'copying' | 'flushing' | 'publishing' | 'removing-source';
 export type RenameFileProgress = { phase: RenameFilePhase; sourcePath: string; targetPath: string; fraction: number; bytesCopied?: number; totalBytes?: number };
 export type RenameBatchPhase = 'preparing' | 'processing' | 'finalising';
@@ -355,24 +357,96 @@ async function clearSourceJunk(items: RenamePreflightItem[]): Promise<{ files: s
   return { files, directories, warnings };
 }
 
+async function hashesMatch({ sourcePath, targetPath }: RenamePreflightItem, control?: RenameExecutionOptions['control']): Promise<boolean> {
+  try {
+    const [source, target] = await Promise.all([fs.promises.lstat(sourcePath), fs.promises.lstat(targetPath)]);
+    if (!source.isFile() || !target.isFile() || source.size !== target.size || (source.dev === target.dev && source.ino === target.ino)) return false;
+    const digest = async (filePath: string) => {
+      const hash = crypto.createHash('sha256');
+      for await (const chunk of fs.createReadStream(filePath)) {
+        if (control?.()) throw new RenameInterruptedError();
+        hash.update(chunk);
+      }
+      return hash.digest('hex');
+    };
+    if (await digest(sourcePath) !== await digest(targetPath)) return false;
+    const unchanged = async (filePath: string, before: fs.Stats) => {
+      const after = await fs.promises.lstat(filePath);
+      return before.dev === after.dev && before.ino === after.ino && before.size === after.size && before.mtimeMs === after.mtimeMs && before.ctimeMs === after.ctimeMs;
+    };
+    return await unchanged(sourcePath, source) && await unchanged(targetPath, target);
+  } catch (error) {
+    if (error instanceof RenameInterruptedError) throw error;
+    return false;
+  }
+}
+
+async function findIdenticalDestination(originals: RenamePreflightItem[], numberedTarget: string, control?: RenameExecutionOptions['control']): Promise<boolean> {
+  const sourceKeys = new Set(originals.map(({ sourcePath }) => path.resolve(sourcePath).toLowerCase()));
+  if (sourceKeys.size !== originals.length) return false;
+  const stem = path.basename(numberedTarget, path.extname(numberedTarget));
+  const limit = Number(stem.match(/ \((\d+)\)$/)?.[1] ?? 2);
+  for (let number = 1; number < Math.min(limit, 1000); number += 1) {
+    const candidate = number === 1 ? originals : incrementedGroup(originals, number);
+    let identical = true;
+    for (const item of candidate) {
+      if (control?.()) throw new RenameInterruptedError();
+      if (sourceKeys.has(path.resolve(item.targetPath).toLowerCase()) || !await hashesMatch(item, control)) {
+        identical = false;
+        break;
+      }
+    }
+    if (identical) return true;
+  }
+  return false;
+}
+
 export async function executeRenamePlan(value: unknown, historyDirectory: string, onProgress?: (completed: number, total: number, operation?: 'rename' | 'undo', file?: RenameFileProgress, batchPhase?: RenameBatchPhase) => void, options: RenameExecutionOptions = {}): Promise<{ operation: RenameOperation; logPath: string }> {
   const items = renamePreflightItems(value).filter((item) => item.sourcePath !== item.targetPath);
-  if (!items.length) throw new Error('The rename plan has no file operations.');
-  onProgress?.(0, items.length, 'rename', undefined, 'preparing');
+  const duplicateDeletePaths = [...new Set(options.duplicateDeletePaths ?? [])];
+  if (!items.length && !duplicateDeletePaths.length) throw new Error('The rename plan has no file operations.');
+  const totalOperations = items.length + duplicateDeletePaths.length;
+  onProgress?.(0, totalOperations, 'rename', undefined, 'preparing');
   const issues = await preflightRenameItems(items);
   if (issues.length) throw new Error(`Rename preflight failed: ${issues[0].message}`);
   const completed: RenamePreflightItem[] = [];
+  const deletedDuplicateFiles: string[] = [];
+  const skippedSources = new Set<string>();
+  let processed = 0;
   let control: RenameControl | undefined;
   let failure: string | undefined;
   try {
     for (const item of items) {
       control = options.control?.();
       if (control) break;
-      await moveFile(item.sourcePath, item.targetPath, (file) => onProgress?.(completed.length + file.fraction, items.length, 'rename', file, 'processing'), () => Boolean(options.control?.()));
-      completed.push(item);
-      onProgress?.(completed.length, items.length, 'rename', undefined, 'processing');
+      const collision = options.hashCollisions?.get(item.sourcePath);
+      if (collision) {
+        const identical = await findIdenticalDestination(collision.originals, item.targetPath, options.control);
+        control = options.control?.();
+        if (control) break;
+        if (identical) {
+          for (const { sourcePath } of collision.originals) {
+            await fs.promises.unlink(sourcePath);
+            deletedDuplicateFiles.push(sourcePath);
+            skippedSources.add(sourcePath);
+          }
+          for (const sourcePath of collision.generatedSources) skippedSources.add(sourcePath);
+        }
+      }
+      if (!skippedSources.has(item.sourcePath)) {
+        await moveFile(item.sourcePath, item.targetPath, (file) => onProgress?.(processed + file.fraction, totalOperations, 'rename', file, 'processing'), () => Boolean(options.control?.()));
+        completed.push(item);
+      }
+      onProgress?.(++processed, totalOperations, 'rename', undefined, 'processing');
       control = options.control?.();
       if (control) break;
+    }
+    if (!control) for (const duplicatePath of duplicateDeletePaths) {
+      control = options.control?.();
+      if (control) break;
+      await fs.promises.unlink(duplicatePath);
+      deletedDuplicateFiles.push(duplicatePath);
+      onProgress?.(completed.length + deletedDuplicateFiles.length, totalOperations, 'rename', undefined, 'processing');
     }
   } catch (error) {
     control = options.control?.();
@@ -393,7 +467,7 @@ export async function executeRenamePlan(value: unknown, historyDirectory: string
     if (rollbackErrors.length) throw new Error(`Undo was requested, but some completed renames could not be restored: ${rollbackErrors.join('; ')}`);
   }
   const status = control === 'undo' ? 'undone' : control === 'stop' ? 'stopped' : failure ? 'failed' : 'completed';
-  if (status === 'completed') onProgress?.(completed.length, items.length, 'rename', undefined, 'finalising');
+  if (status === 'completed') onProgress?.(totalOperations, totalOperations, 'rename', undefined, 'finalising');
   const junkCleanup = status === 'completed' && options.clearSourceJunk ? await clearSourceJunk(items) : { files: [], directories: [], warnings: [] };
   const emptyCleanup = status === 'completed' && options.removeEmptySourceParents ? await removeEmptySourceParents(items) : { removed: [], warnings: [] };
   const cleanup = { removed: [...new Set([...junkCleanup.directories, ...emptyCleanup.removed])], warnings: [...junkCleanup.warnings, ...emptyCleanup.warnings] };
@@ -410,6 +484,7 @@ export async function executeRenamePlan(value: unknown, historyDirectory: string
     ...(junkCleanup.files.length ? { removedSourceJunkFiles: junkCleanup.files } : {}),
     ...(cleanup.removed.length ? { removedSourceDirectories: cleanup.removed } : {}),
     ...(cleanup.warnings.length ? { sourceDirectoryCleanupWarnings: cleanup.warnings } : {}),
+    ...(deletedDuplicateFiles.length ? { deletedDuplicateFiles } : {}),
   };
   try {
     const logPath = await writeOperation(historyDirectory, operation);

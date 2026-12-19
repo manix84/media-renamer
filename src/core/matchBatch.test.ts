@@ -2,6 +2,23 @@ import { describe, expect, it, vi } from 'vitest';
 import { matchFiles } from './matchBatch';
 
 describe('file matching batch', () => {
+  it('matches season-in-title anime releases using season-local numbering', () => {
+    const paths = Array.from({ length: 12 }, (_, index) =>
+      `[DB]Yofukashi no Uta Season 2_-_${String(index + 1).padStart(2, '0')}_(Dual Audio_10bit_BD1080p_x265).mkv`);
+    const episodes = [1, 2].flatMap((season) => paths.map((_, index) => ({
+      id: `${season}-${index + 1}`,
+      season,
+      number: index + 1,
+      absoluteNumber: index + 1 + (season === 2 ? 13 : 0),
+      title: 'Episode Title',
+    })));
+
+    const matches = matchFiles(paths, episodes, true, () => undefined, .8, 'Call of the Night');
+
+    expect(matches.map((match) => [match.match?.episode.id, match.status]))
+      .toEqual(paths.map((_, index) => [`2-${index + 1}`, 'confident']));
+  });
+
   it('reports the completed and remaining file count throughout a batch', () => {
     const progress = vi.fn();
     const matches = matchFiles(

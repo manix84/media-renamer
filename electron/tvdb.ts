@@ -99,7 +99,7 @@ export class TvdbClient {
       headers: { accept: 'application/json', 'content-type': 'application/json' },
       body: JSON.stringify({ apikey: this.apiKey, ...(this.pin ? { pin: this.pin } : {}) }),
     });
-    if (!response.ok) throw new Error('TVDB rejected the API credentials. Check TVDB_API_KEY and TVDB_SUBSCRIBER_PIN in .env.');
+    if (!response.ok) throw new Error('TVDB rejected the API credentials. Check the TVDB API key and subscriber PIN in Preferences > API keys.');
     const data = await response.json() as LoginResponse;
     this.token = data.data.token;
     return this.token;

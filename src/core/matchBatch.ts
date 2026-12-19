@@ -18,7 +18,10 @@ export function matchFiles(
   });
   const ordered = [...episodes].sort((left, right) => left.season - right.season || left.number - right.number);
   const episodeIndex = new Map(ordered.map((episode, index) => [episode.id, index]));
-  const lexicalIndexes = paths.map((path, index) => ({ path, index })).sort((left, right) => left.path.localeCompare(right.path, undefined, { numeric: true })).map(({ index }) => index);
+  const lexicalIndexes = paths.map((path, index) => ({ path, index }))
+    .filter(({ index }) => !matches[index].likelyFeaturette)
+    .sort((left, right) => left.path.localeCompare(right.path, undefined, { numeric: true }))
+    .map(({ index }) => index);
   const hasNumberEvidence = (match: FileMatch): boolean => Boolean(match.match?.reasons.some((reason) => /episode number|special episode|absolute episode|season folder/.test(reason)));
   for (let position = 1; position < lexicalIndexes.length - 1; position += 1) {
     const index = lexicalIndexes[position];

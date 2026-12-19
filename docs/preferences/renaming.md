@@ -22,6 +22,10 @@ Removes directories left empty after media and companion files move successfully
 
 **Export NFO files** creates movie, series, episode, and multi-episode NFO metadata as part of the rename plan.
 
+**Duplicate filenames** controls what happens when a matched source would otherwise receive a numbered suffix such as `(2)`. **Rename with a number** is the default and keeps both files. **Delete the duplicate source file** keeps the existing destination and permanently deletes the colliding source and its companion files; those deletions cannot be restored with Undo.
+
+**Check file hashes** compares file contents with SHA-256 during the rename. It deletes a duplicate only when the video and all of its imported companions match the corresponding destination files. Differences or files that cannot be verified keep the numbered suffix.
+
 **Download Plex artwork** saves available provider posters, backgrounds, logos, banners, season posters, and episode thumbnails using Plex-compatible local asset names.
 
 Both are off by default. Generated sidecars take part in preflight, the operation log, and Undo. Existing destinations are preserved rather than silently overwritten.

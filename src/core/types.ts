@@ -102,6 +102,16 @@ export interface ProviderStatus {
   tvdbConfigured: boolean;
 }
 
+export interface ProviderCredentialStatus {
+  available: boolean;
+  tmdbBuiltIn: boolean;
+  tmdbSaved: boolean;
+  tvdbSaved: boolean;
+  tvdbPinSaved: boolean;
+  tmdbConfigured: boolean;
+  tvdbConfigured: boolean;
+}
+
 export interface ReleaseTags {
   source: Source;
   edition?: string;
@@ -119,7 +129,7 @@ export interface ReleaseTags {
 
 export interface AudioLanguage { name: string; code3: string; code2?: string }
 
-export type MediaTechnicalTags = Partial<Pick<ReleaseTags, 'resolution' | 'videoCodec' | 'audioCodec' | 'channels' | 'audioLanguages'>> & { durationSeconds?: number; embeddedTitle?: string };
+export type MediaTechnicalTags = Partial<Pick<ReleaseTags, 'resolution' | 'videoCodec' | 'audioCodec' | 'channels' | 'audioLanguages'>> & { durationSeconds?: number; embeddedTitle?: string; sizeBytes?: number };
 
 export type CompanionKind = 'subtitle' | 'metadata' | 'artwork';
 export interface MediaCompanion { path: string; suffix: string; kind: CompanionKind }
@@ -134,6 +144,7 @@ export interface MatchCandidate {
 }
 
 export interface FileMatch {
+  likelyFeaturette?: boolean;
   path: string;
   filename: string;
   tags: ReleaseTags;

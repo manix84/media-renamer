@@ -40,6 +40,8 @@ describe('episode code parser', () => {
       .toMatchObject({ episode: 7 });
     expect(parseStandaloneEpisode('[sam] The Ghost in the Shell (2026) - 01v2 [WEB 1080p EAC-3] [27E6D99D].mkv'))
       .toMatchObject({ episode: 1 });
+    expect(parseStandaloneEpisode('[DB]Yofukashi no Uta_-_02_(Dual Audio_10bit_BD1080p_x265).mkv'))
+      .toMatchObject({ episode: 2 });
   });
 
   it('recognises an E-prefixed standalone absolute episode number', () => {

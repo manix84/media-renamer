@@ -9,8 +9,8 @@ import { directTvdbShow, directTvdbShowDetails, selectTvdbSeriesMatch, TvdbClien
 import { expandMediaPaths, isImportableVideoFile, isVideoFile, VIDEO_FILE_EXTENSIONS } from './mediaFiles.js';
 import { probeMedia } from './mediaProbe.js';
 import { fetchArtworkDataUrl, stageGeneratedAssets } from './generatedAssets.js';
-import { preflightRenameItems } from './renamePreflight.js';
-import { executeRenamePlan, readLatestRenameOperation, renameGroupProgress, resolveRenameCollisions, undoRenameOperation, type RenameBatchPhase, type RenameFileProgress, type RenameOperation } from './renameExecution.js';
+import { preflightRenameItems, renamePreflightItems } from './renamePreflight.js';
+import { executeRenamePlan, readLatestRenameOperation, renameGroupProgress, resolveRenameCollisions, undoRenameOperation, type RenameBatchPhase, type RenameCollisionGroup, type RenameFileProgress, type RenameOperation } from './renameExecution.js';
 import { discoverMediaCompanions } from './mediaCompanions.js';
 import { normalizePreferences, readPreferences, writePreferences, type PersistedPreferences } from './preferences.js';
 import { MediaFileMonitor, type WatchedFileChange } from './fileMonitor.js';
@@ -65,6 +65,8 @@ let activeRenameState: ActiveRenameState | undefined;
 let renameCloseWarningOpen = false;
 let metadataStore: MetadataCache | undefined;
 let extensionSecretStore: ExtensionSecretVault | undefined;
+const PROVIDER_SECRET_OWNER = 'media-renamer.providers';
+const providerSecrets: Partial<Record<'TMDB_ACCESS_TOKEN' | 'TVDB_API_KEY' | 'TVDB_SUBSCRIBER_PIN', string>> = {};
 let watchedMediaPaths: string[] = [];
 const mediaFileMonitor = new MediaFileMonitor((changes) => {
   const replacements = new Map(changes.filter((change): change is Extract<WatchedFileChange, { type: 'moved' }> => change.type === 'moved').map((change) => [change.previousPath, change.path]));
@@ -91,6 +93,20 @@ function extensionSecrets(): ExtensionSecretVault {
     seal: (value) => safeStorage.encryptString(value),
     unseal: (value) => safeStorage.decryptString(value),
   });
+}
+
+const providerSecretKeys = {
+  TMDB_ACCESS_TOKEN: 'tmdb-access-token',
+  TVDB_API_KEY: 'tvdb-api-key',
+  TVDB_SUBSCRIBER_PIN: 'tvdb-subscriber-pin',
+} as const;
+
+async function loadProviderSecrets(): Promise<void> {
+  if (!extensionSecrets().available()) return;
+  for (const [name, key] of Object.entries(providerSecretKeys) as Array<[keyof typeof providerSecretKeys, string]>) {
+    const value = await extensionSecrets().get(PROVIDER_SECRET_OWNER, key);
+    if (value) providerSecrets[name] = value;
+  }
 }
 
 function renameStatisticsFilePath(): string {
@@ -149,6 +165,8 @@ async function latestRename() {
 }
 
 function localEnv(name: string): string | undefined {
+  const saved = providerSecrets[name as keyof typeof providerSecrets];
+  if (saved) return saved;
   if (process.env[name]) return process.env[name];
   for (const filePath of [path.join(app.getPath('userData'), '.env'), path.join(app.getAppPath(), '.env')]) {
     try {
@@ -190,14 +208,14 @@ function tmdb(): TmdbClient {
   const token = localEnv('TMDB_ACCESS_TOKEN');
   if (token) return new TmdbClient(token, fetch, tmdbLogoLuminance);
   if (app.isPackaged && hasTmdbHelper(process.resourcesPath)) return new TmdbClient(undefined, nativeTmdbFetch(process.resourcesPath), tmdbLogoLuminance);
-  throw new Error('TMDB is not configured. Add TMDB_ACCESS_TOKEN to .env and restart the app.');
+  throw new Error('TMDB is not configured. Add a TMDB access token in Preferences > API keys.');
 }
 
 let tvdbClient: TvdbClient | undefined;
 const aniListClient = new AniListClient();
 function tvdb(): TvdbClient {
   const apiKey = localEnv('TVDB_API_KEY');
-  if (!apiKey) throw new Error('TVDB is not configured. Add TVDB_API_KEY to the app data folder’s .env file, then restart Media Renamer.');
+  if (!apiKey) throw new Error('TVDB is not configured. Add a TVDB API key in Preferences > API keys.');
   return tvdbClient ??= new TvdbClient(apiKey, localEnv('TVDB_SUBSCRIBER_PIN'));
 }
 
@@ -388,6 +406,29 @@ ipcMain.on('debug:append', (_event, value: unknown) => {
 });
 
 ipcMain.handle('metadata:status', () => ({ configured: Boolean(localEnv('TMDB_ACCESS_TOKEN')) || (app.isPackaged && hasTmdbHelper(process.resourcesPath)), tvdbConfigured: Boolean(localEnv('TVDB_API_KEY')) }));
+ipcMain.handle('providers:credentials-status', async () => ({
+  available: extensionSecrets().available(),
+  tmdbBuiltIn: app.isPackaged && hasTmdbHelper(process.resourcesPath),
+  tmdbSaved: Boolean(providerSecrets.TMDB_ACCESS_TOKEN),
+  tvdbSaved: Boolean(providerSecrets.TVDB_API_KEY),
+  tvdbPinSaved: Boolean(providerSecrets.TVDB_SUBSCRIBER_PIN),
+  tmdbConfigured: Boolean(localEnv('TMDB_ACCESS_TOKEN')) || (app.isPackaged && hasTmdbHelper(process.resourcesPath)),
+  tvdbConfigured: Boolean(localEnv('TVDB_API_KEY')),
+}));
+ipcMain.handle('providers:set-credential', async (_event, name: unknown, value: unknown) => {
+  if (name !== 'TMDB_ACCESS_TOKEN' && name !== 'TVDB_API_KEY' && name !== 'TVDB_SUBSCRIBER_PIN') throw new Error('Unknown provider credential.');
+  if (typeof value !== 'string' || !value.trim()) throw new Error('Provider credential is empty.');
+  await extensionSecrets().set(PROVIDER_SECRET_OWNER, providerSecretKeys[name], value.trim());
+  providerSecrets[name] = value.trim();
+  tvdbClient = undefined;
+});
+ipcMain.handle('providers:delete-credential', async (_event, name: unknown) => {
+  if (name !== 'TMDB_ACCESS_TOKEN' && name !== 'TVDB_API_KEY' && name !== 'TVDB_SUBSCRIBER_PIN') throw new Error('Unknown provider credential.');
+  const removed = await extensionSecrets().delete(PROVIDER_SECRET_OWNER, providerSecretKeys[name]);
+  delete providerSecrets[name];
+  tvdbClient = undefined;
+  return removed;
+});
 ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('debug:test-notification', (_event, kind: unknown) => {
   if (kind !== 'success' && kind !== 'stopped' && kind !== 'error') throw new Error('Invalid notification test.');
@@ -401,6 +442,43 @@ ipcMain.handle('preferences:set', async (_event, value: unknown) => {
     await writePreferences(preferencesFilePath(), persistedPreferences);
   });
   await preferenceWrite;
+});
+ipcMain.handle('preferences:export', async () => {
+  const now = new Date();
+  const timestamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}-${String(now.getSeconds()).padStart(2, '0')}`;
+  const options = { title: 'Export all settings', defaultPath: `media-renamer-settings-${timestamp}.json`, filters: [{ name: 'JSON', extensions: ['json'] }] };
+  const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
+  if (result.canceled || !result.filePath) return undefined;
+  await fs.promises.writeFile(result.filePath, `${JSON.stringify(await loadPreferences(), null, 2)}\n`, { encoding: 'utf8', flag: 'w' });
+  return result.filePath;
+});
+ipcMain.handle('preferences:import', async () => {
+  const warningOptions = {
+    type: 'warning' as const,
+    buttons: ['Choose settings file', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+    title: 'Replace all settings?',
+    message: 'Importing a settings file will replace all existing application settings.',
+    detail: 'Library paths, templates, saved queues, rules, appearance, and extension settings will be overwritten. API keys are stored separately and will not be changed.',
+    noLink: true,
+  };
+  const confirmation = mainWindow ? await dialog.showMessageBox(mainWindow, warningOptions) : await dialog.showMessageBox(warningOptions);
+  if (confirmation.response !== 0) return undefined;
+  const options: Electron.OpenDialogOptions = { title: 'Import all settings', properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] };
+  const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+  if (result.canceled || !result.filePaths[0]) return undefined;
+  const contents = await fs.promises.readFile(result.filePaths[0], 'utf8');
+  if (contents.length > 5_000_000) throw new Error('Settings file is too large.');
+  const parsed = JSON.parse(contents) as unknown;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Settings file must contain a JSON object.');
+  const imported = normalizePreferences(parsed);
+  preferenceWrite = preferenceWrite.catch(() => undefined).then(async () => {
+    persistedPreferences = imported;
+    await writePreferences(preferencesFilePath(), imported);
+  });
+  await preferenceWrite;
+  return { filePath: result.filePaths[0], preferences: imported };
 });
 ipcMain.handle('extensions:list', () => discoverExtensions(extensionSources()));
 ipcMain.handle('extensions:install', async () => {
@@ -448,6 +526,10 @@ ipcMain.handle('extensions:set-secret', async (_event, extensionId: unknown, key
 ipcMain.handle('extensions:delete-secret', async (_event, extensionId: unknown, key: unknown) => extensionSecrets().delete(textArgument(extensionId, 'extension ID'), textArgument(key, 'secret key')));
 ipcMain.handle('extensions:publish-statistics', (_event, extensionId?: unknown) => publishStatisticsToEnabledExtensions(undefined, extensionId === undefined ? undefined : textArgument(extensionId, 'extension ID')));
 ipcMain.handle('media:probe', (_event, filePath: unknown) => probeMedia(mediaPathArgument(filePath), localEnv('FFPROBE_PATH')));
+ipcMain.handle('media:size', async (_event, filePath: unknown) => {
+  const info = await fs.promises.stat(mediaPathArgument(filePath));
+  return info.isFile() ? info.size : undefined;
+});
 ipcMain.handle('metadata:stage-sidecars', (_event, assets: unknown) => stageGeneratedAssets(assets, path.join(app.getPath('temp'), 'media-renamer-sidecars')));
 ipcMain.handle('metadata:load-artwork', (_event, url: unknown) => fetchArtworkDataUrl(url));
 ipcMain.handle('media:companions', (_event, values: unknown) => {
@@ -459,7 +541,7 @@ ipcMain.handle('rename:resolve-collisions', (_event, groups: unknown) => resolve
 ipcMain.handle('rename:execute', async (event, groups: unknown, options: unknown) => {
   if (renameRunning) throw new Error('A rename operation is already running.');
   if (options !== undefined && (!options || typeof options !== 'object')) throw new Error('Invalid rename options.');
-  const renameOptions = options as { clearSourceJunk?: unknown; removeEmptySourceParents?: unknown; createExternalLog?: unknown; externalLogDirectory?: unknown; mediaKind?: unknown; moveFiles?: unknown; completionNotification?: unknown } | undefined;
+  const renameOptions = options as { clearSourceJunk?: unknown; removeEmptySourceParents?: unknown; createExternalLog?: unknown; externalLogDirectory?: unknown; mediaKind?: unknown; moveFiles?: unknown; completionNotification?: unknown; duplicateFileAction?: unknown } | undefined;
   if (renameOptions?.clearSourceJunk !== undefined && typeof renameOptions.clearSourceJunk !== 'boolean') throw new Error('Invalid rename options.');
   if (renameOptions?.removeEmptySourceParents !== undefined && typeof renameOptions.removeEmptySourceParents !== 'boolean') throw new Error('Invalid rename options.');
   if (renameOptions?.createExternalLog !== undefined && typeof renameOptions.createExternalLog !== 'boolean') throw new Error('Invalid rename options.');
@@ -467,14 +549,34 @@ ipcMain.handle('rename:execute', async (event, groups: unknown, options: unknown
   if (renameOptions?.mediaKind !== 'movies' && renameOptions?.mediaKind !== 'shows') throw new Error('Invalid rename media kind.');
   if (renameOptions?.moveFiles !== undefined && typeof renameOptions.moveFiles !== 'boolean') throw new Error('Invalid rename options.');
   if (renameOptions?.completionNotification !== undefined && typeof renameOptions.completionNotification !== 'boolean') throw new Error('Invalid rename options.');
+  if (renameOptions?.duplicateFileAction !== undefined && renameOptions.duplicateFileAction !== 'rename' && renameOptions.duplicateFileAction !== 'delete' && renameOptions.duplicateFileAction !== 'hash') throw new Error('Invalid duplicate file action.');
   renameRunning = true;
   activeRenameControl = undefined;
   mediaFileMonitor.close();
   let executed: { operation: RenameOperation; logPath: string } | undefined;
   let failure: string | undefined;
   try {
-    const resolved = await resolveRenameCollisions(groups);
-    const items = resolved.flatMap((group) => group.items);
+    const rawGroups = groups as Array<{ deleteDuplicate?: unknown; items?: Array<{ targetPath?: unknown }>; originalItems?: Array<{ targetPath?: unknown }> }>;
+    const collisionInputs = rawGroups.map((group) => ({ ...group, items: group.originalItems ?? group.items }));
+    const resolved = await resolveRenameCollisions(collisionInputs);
+    const isConfirmedCollision = (group: RenameCollisionGroup, index: number) => rawGroups[index]?.deleteDuplicate === true
+      && rawGroups[index]?.originalItems !== undefined
+      && group.items.some((item, itemIndex) => rawGroups[index].originalItems?.[itemIndex]?.targetPath !== item.targetPath);
+    const duplicateDeletePaths = renameOptions?.duplicateFileAction === 'delete'
+      ? resolved.flatMap((group, index) => isConfirmedCollision(group, index) ? group.items.map((item) => item.sourcePath) : [])
+      : [];
+    const items = resolved.flatMap((group, index) => isConfirmedCollision(group, index) && renameOptions?.duplicateFileAction === 'delete' ? [] : group.items);
+    const hashCollisions = new Map<string, import('./renameExecution.js').HashCollision>();
+    if (renameOptions.duplicateFileAction === 'hash') {
+      for (const [index, group] of resolved.entries()) {
+        const primary = group.items[0];
+        if (!primary || !isVideoFile(primary.sourcePath) || !isConfirmedCollision(group, index)) continue;
+        const generatedSources = group.progressGroupIndex === undefined ? [] : resolved
+          .filter((candidate, candidateIndex) => candidate.progressGroupIndex === group.progressGroupIndex && !rawGroups[candidateIndex].originalItems)
+          .flatMap((candidate) => candidate.items.map((item) => item.sourcePath));
+        hashCollisions.set(primary.sourcePath, { originals: renamePreflightItems(rawGroups[index].originalItems), generatedSources });
+      }
+    }
     const groupSizes: number[] = [];
     let previousProgressGroup: number | string | undefined;
     for (const [index, group] of resolved.entries()) {
@@ -504,6 +606,8 @@ ipcMain.handle('rename:execute', async (event, groups: unknown, options: unknown
       createExternalLog: renameOptions?.createExternalLog ?? false,
       externalLogDirectory: renameOptions?.externalLogDirectory as string | undefined,
       control: () => activeRenameControl,
+      duplicateDeletePaths,
+      hashCollisions,
     });
     lastRename = executed;
     if (executed.operation.status !== 'undone' && executed.operation.items.length) void recordCompletedRename(renameStatisticsFilePath(), renameOptions.mediaKind, executed.operation.items.map((item) => item.targetPath))
@@ -526,7 +630,8 @@ ipcMain.handle('rename:execute', async (event, groups: unknown, options: unknown
       : { error: failure ?? 'The rename operation ended unexpectedly.' });
     if (executed) {
       const replacements = new Map(executed.operation.status === 'undone' ? [] : executed.operation.items.map((item) => [item.sourcePath, item.targetPath]));
-      watchedMediaPaths = watchedMediaPaths.map((filePath) => replacements.get(filePath) ?? filePath);
+      const deleted = new Set(executed.operation.deletedDuplicateFiles);
+      watchedMediaPaths = watchedMediaPaths.filter((filePath) => !deleted.has(filePath)).map((filePath) => replacements.get(filePath) ?? filePath);
     }
     if (renameOptions?.completionNotification) showCompletionNotification(executed
       ? renameCompletionNotification(executed.operation, renameOptions.moveFiles ?? false)
@@ -681,8 +786,9 @@ ipcMain.handle('metadata:get-show-episodes', async (_event, value: unknown) => {
   throw new Error('Unsupported show metadata agent.');
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   app.setName('Media Renamer');
+  await loadProviderSecrets();
   const appIcon = nativeImage.createFromPath(appIconPath);
   if (!appIcon.isEmpty() && process.platform === 'darwin') app.dock?.setIcon(appIcon);
   createWindow();

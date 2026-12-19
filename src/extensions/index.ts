@@ -52,11 +52,21 @@ export function resolveExtensionMetadataBooleanFields(
   context: ExtensionMediaContext | undefined,
   preferences: ExtensionPreferences,
   extensions: readonly InstalledExtension[],
-): Array<{ id: string; extensionId: string; key: string; label: string; description: string; filenameToken: string }> {
+): Array<NonNullable<ExtensionManifest['metadataBooleanFields']>[number] & { id: string; extensionId: string }> {
   if (!context) return [];
   return extensions.flatMap((extension) => preferences[extension.id]?.enabled && matchesExtension(extension, context)
     ? (extension.metadataBooleanFields ?? []).map((field) => ({ ...field, id: `${extension.id}.${field.key}`, extensionId: extension.id }))
     : []);
+}
+
+export function automaticMetadataBoolean(
+  field: { key: string; defaultBelowMb?: number },
+  settings: Record<string, string> | undefined,
+  sizeBytes: number | undefined,
+): boolean {
+  if (field.defaultBelowMb === undefined || settings?.[`auto-below-mb.${field.key}`] !== 'on' || sizeBytes === undefined) return false;
+  const threshold = Number(settings[`below-mb.${field.key}`] ?? field.defaultBelowMb);
+  return Number.isFinite(threshold) && threshold >= 0 && sizeBytes / 1_000_000 < threshold;
 }
 
 export function resolveExtensionDestination(

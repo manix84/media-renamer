@@ -8,6 +8,10 @@ const temporaryDirectories: string[] = [];
 afterEach(async () => Promise.all(temporaryDirectories.splice(0).map((directory) => fs.promises.rm(directory, { recursive: true, force: true }))));
 
 describe('persistent preferences', () => {
+  it('keeps the duplicate-file action and rejects unknown values', () => {
+    expect(normalizePreferences({ duplicateFileAction: 'delete' })).toEqual({ duplicateFileAction: 'delete' });
+    expect(normalizePreferences({ duplicateFileAction: 'overwrite' })).toEqual({});
+  });
   it('round-trips folders, templates, and preference controls', async () => {
     const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'media-renamer-preferences-'));
     temporaryDirectories.push(root);
@@ -31,6 +35,16 @@ describe('persistent preferences', () => {
     expect(normalizePreferences({ savedEpisodeTemplates: [{ id: 'template-1', name: '   ', template: '{{show.name}} - {{episode.range}}', updatedAt: 1234 }] }).savedEpisodeTemplates).toEqual([
       { id: 'template-1', name: '', mediaKind: 'shows', template: '{{show.name}} - {{episode.range}}', updatedAt: 1234 },
     ]);
+  });
+
+  it('repairs repeated default favourites and keeps distinct custom templates', () => {
+    const show = { id: 'default-shows-template', name: '', mediaKind: 'shows', template: '{{show.name}}', updatedAt: 0 };
+    const movie = { id: 'default-movies-template', name: '', mediaKind: 'shows', template: '{{movie.name}}', updatedAt: 0 };
+    const custom = { ...show, id: 'custom', name: 'My format', updatedAt: 10 };
+    const distinct = { ...custom, id: 'distinct', template: '{{show.name}} - {{episode.range}}' };
+    const saved = normalizePreferences({ savedEpisodeTemplates: [...Array.from({ length: 60 }, () => [show, movie]).flat(), custom, distinct] });
+    expect(saved.savedEpisodeTemplates).toEqual([{ ...movie, mediaKind: 'movies' }, custom, distinct]);
+    expect(normalizePreferences(saved)).toEqual(saved);
   });
 
   it('keeps metadata exports disabled unless explicitly enabled', () => {

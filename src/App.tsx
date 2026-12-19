@@ -1,9 +1,10 @@
+import { ExtensionIcon } from './extensions/ExtensionIcon';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { basicSetup } from 'codemirror';
 import { EditorSelection, EditorState, Prec } from '@codemirror/state';
 import { crosshairCursor, Decoration, EditorView, keymap, MatchDecorator, rectangularSelection, ViewPlugin, type DecorationSet } from '@codemirror/view';
 import { selectNextOccurrence, selectSelectionMatches } from '@codemirror/search';
-import { AlertCircle, BellRing, Bug, Captions, Check, ChevronRight, Clock3, ExternalLink, FileCheck2, FileImage, FilePenLine, FileText, FileVideo, Film, FolderOpen, FolderPlus, FolderTree, Heart, Info, ListChecks, LoaderCircle, Monitor, Moon, RefreshCw, RotateCcw, Search, Settings, ShieldCheck, SlidersHorizontal, Sparkles, Square, SquareTerminal, Sun, Trash2, TriangleAlert, Tv, Volume2, X } from 'lucide-react';
+import { AlertCircle, BellRing, Bug, Captions, Check, ChevronRight, Clock3, Download, ExternalLink, FileCheck2, FileImage, FilePenLine, FileText, FileVideo, Film, FolderOpen, FolderPlus, FolderTree, Heart, Info, KeyRound, ListChecks, LoaderCircle, Monitor, Moon, RefreshCw, RotateCcw, Search, Settings, ShieldCheck, SlidersHorizontal, Sparkles, Square, SquareTerminal, Sun, Trash2, TriangleAlert, Tv, Upload, Volume2, X } from 'lucide-react';
 import { prepareCompletionChime, prepareErrorChime } from './completionChime';
 import { COLLISION_INCREMENT_RESERVE_BYTES, DEFAULT_EPISODE_TEMPLATE, DEFAULT_MOVIE_FOLDER_TEMPLATE, DEFAULT_MOVIE_TEMPLATE, DEFAULT_SHOW_FOLDER_TEMPLATE, FILESYSTEM_FILENAME_BYTES, formatEpisode, formatEpisodeFilename, formatMovie, formatMovieFilename, formatMovieFolder, formatShowFolder, movieFolderTemplateError, movieTemplateError, PREVIOUS_DEFAULT_EPISODE_TEMPLATE, PREVIOUS_DEFAULT_MOVIE_FOLDER_TEMPLATE, PREVIOUS_DEFAULT_MOVIE_TEMPLATE, PREVIOUS_EDITION_DEFAULT_MOVIE_TEMPLATE, PREVIOUS_LAYOUT_DEFAULT_EPISODE_TEMPLATE, PREVIOUS_TVDB_DEFAULT_EPISODE_TEMPLATE, showFolderTemplateError, templateError } from './core/formatter';
 import { createRenamePlan, destinationDirectoryForSource, filenameProblem, unchangedRenameItemPaths } from './core/renamePlan';
@@ -24,7 +25,7 @@ import { chooseMovieMatch, confirmSuggestedMovie, manuallySelectMovie, pendingMo
 import { applySavedMatchDecision, saveMatchDecision, showDecisionId } from './core/savedMatchDecisions';
 import { displayEpisodeTitle, episodesForFilename, searchEpisodeReviewCandidates, splitEpisodeReviewCandidates, updateEpisodeReviewSelection } from './core/splitEpisodes';
 import { episodeNfo, movieNfo, parentDirectory, plexArtworkAssets, plexMovieArtworkAssets, plexSeasonArtworkAsset, plexShowDirectories, showNfo, siblingPath, type PlexGeneratedAsset } from './core/plexSidecars';
-import type { CompanionScan, Episode, ExtensionPreferences, FileMatch, MatchCandidate, MediaTechnicalTags, MovieSearchResult, ProviderStatus, ReleaseTags, RenamePlanIssue, SavedBatchQueue, SavedLibraryRoot, SavedMatchDecision, ShowDetails, ShowMetadataAgent, ShowRule, ShowSearchResult, Source } from './core/types';
+import type { CompanionScan, Episode, ExtensionPreferences, FileMatch, MatchCandidate, MediaTechnicalTags, MovieSearchResult, ProviderCredentialStatus, ProviderStatus, ReleaseTags, RenamePlanIssue, SavedBatchQueue, SavedLibraryRoot, SavedMatchDecision, ShowDetails, ShowMetadataAgent, ShowRule, ShowSearchResult, Source } from './core/types';
 import { movieBatchFilterMatches, type MovieBatchFilter } from './core/movieBatch';
 import { DebugPanel, type DebugEntry, type DockPosition } from './DebugConsole';
 import { SeasonalEffects } from './SeasonalEffects';
@@ -35,17 +36,18 @@ import { registerDeveloperVersionClick } from './core/developerMode';
 import { logoShadowForPixels, type LogoShadow } from './core/logoContrast';
 import { episodeTemplateFavouriteName } from './core/episodeTemplateFavourites';
 import { DEBUG_DEMO_MOVIE_SAMPLE, DEBUG_DEMO_SHOW_SAMPLE, parseDebugDemo, type DebugDemoItem, type DebugDemoMediaKind } from './core/debugDemo';
-import { resolveExtensionBadges, resolveExtensionDestination, resolveExtensionMediaSettings, resolveExtensionMetadataBooleanFields, resolveExtensionWarnings, type ExtensionMediaContext, type InstalledExtension } from './extensions';
+import { automaticMetadataBoolean, resolveExtensionBadges, resolveExtensionDestination, resolveExtensionMediaSettings, resolveExtensionMetadataBooleanFields, resolveExtensionWarnings, type ExtensionMediaContext, type InstalledExtension } from './extensions';
 import { DEFAULT_SHOW_METADATA_AGENT, resolveShowMetadataAgentPreference, SHOW_METADATA_AGENT_DEFAULT_VERSION } from './core/showMetadataAgentPreference';
+import { audioLanguagePresentation } from './core/audioLanguagePresentation';
 
 type WorkProgress = { operation: 'Scanning' | 'Importing' | 'Renaming' | 'Undoing'; completed: number; total: number; groupCompleted?: number; groupTotal?: number; groupIndex?: number; groupsTotal?: number; file?: RenameFileProgressView; batchPhase?: 'preparing' | 'processing' | 'finalising'; updatedAt?: number };
-type RenameOperationRecord = { operation: { id: string; status: 'completed' | 'stopped' | 'failed' | 'undone'; failure?: string; items: Array<{ sourcePath: string; targetPath: string }>; removedSourceJunkFiles?: string[]; removedSourceDirectories?: string[]; sourceDirectoryCleanupWarnings?: string[]; externalLogPath?: string; externalLogWarning?: string }; logPath: string };
+type RenameOperationRecord = { operation: { id: string; status: 'completed' | 'stopped' | 'failed' | 'undone'; failure?: string; items: Array<{ sourcePath: string; targetPath: string }>; removedSourceJunkFiles?: string[]; deletedDuplicateFiles?: string[]; removedSourceDirectories?: string[]; sourceDirectoryCleanupWarnings?: string[]; externalLogPath?: string; externalLogWarning?: string }; logPath: string };
 type DebugLevel = 'info' | 'success' | 'warning' | 'error';
 type TemplateField = { name: string; description: string; example: string };
 type FileViewMode = 'detailed' | 'summary' | 'compact';
 type MediaTab = 'shows' | 'movies';
 type PreferenceMediaTab = MediaTab | `extension:${string}:${string}`;
-type PreferenceSection = 'general' | 'libraries' | 'renaming' | 'extensions' | 'advanced' | 'debugging' | 'about';
+type PreferenceSection = 'general' | 'providers' | 'libraries' | 'renaming' | 'extensions' | 'advanced' | 'debugging' | 'about';
 type RenameReport = { result: RenameOperationRecord; moved: boolean };
 type SavedEpisodeTemplate = { id: string; name: string; mediaKind: MediaTab; template: string; updatedAt: number };
 const DEFAULT_TEMPLATE_FAVOURITES: SavedEpisodeTemplate[] = [
@@ -56,6 +58,9 @@ type BatchReleaseField = 'edition' | 'resolution' | 'videoCodec' | 'audioCodec' 
 type BatchReleaseOverrides = Partial<Record<BatchReleaseField, string>>;
 type ExtensionPublishState = { status: 'publishing' | 'success' | 'error'; message: string };
 type ActiveDebugDemo = { mediaKind: DebugDemoMediaKind; items: DebugDemoItem[]; paths: string[]; stepMilliseconds: number };
+type ProviderCredentialName = 'TMDB_ACCESS_TOKEN' | 'TVDB_API_KEY' | 'TVDB_SUBSCRIBER_PIN';
+
+const bundledAsset = (name: string) => `${import.meta.env.BASE_URL}${name}`;
 
 const BATCH_RELEASE_FIELDS: Array<{ key: BatchReleaseField; label: string; placeholder: string }> = [
   { key: 'edition', label: 'Edition', placeholder: 'Optional' },
@@ -458,6 +463,7 @@ export default function App() {
   const [paths, setPaths] = useState<string[]>([]);
   const [titleMatching, setTitleMatching] = useState(true);
   const [compactMultiEpisodeNames, setCompactMultiEpisodeNames] = useState(true);
+  const [duplicateFileAction, setDuplicateFileAction] = useState<'rename' | 'delete' | 'hash'>('rename');
   const [matchConfidenceThreshold, setMatchConfidenceThreshold] = useState(() => {
     const saved = Number(localStorage.getItem('media-renamer-match-confidence-threshold'));
     return Number.isFinite(saved) && saved >= 50 && saved <= 100 ? Math.round(saved) : 80;
@@ -498,6 +504,10 @@ export default function App() {
   const [batchRenameCompleted, setBatchRenameCompleted] = useState(false);
   const [activeMediaTab, setActiveMediaTab] = useState<MediaTab>('shows');
   const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [providerCredentialStatus, setProviderCredentialStatus] = useState<ProviderCredentialStatus>();
+  const [providerCredentialDrafts, setProviderCredentialDrafts] = useState<Partial<Record<ProviderCredentialName, string>>>({});
+  const [providerCredentialMessage, setProviderCredentialMessage] = useState<{ status: 'success' | 'error'; message: string }>();
+  const [settingsTransferMessage, setSettingsTransferMessage] = useState<{ status: 'success' | 'error'; message: string }>();
   const [appVersion, setAppVersion] = useState(__APP_VERSION__);
   const [developerMode, setDeveloperMode] = useState(false);
   const [developerVersionClicks, setDeveloperVersionClicks] = useState(0);
@@ -730,9 +740,68 @@ export default function App() {
     }
   }, [addDebug]);
 
+  const refreshProviderCredentials = useCallback(async () => {
+    try {
+      const status = await window.mediaRenamer?.providerCredentialStatus();
+      if (status) {
+        setProviderCredentialStatus(status);
+        setProvider({ configured: status.tmdbConfigured, tvdbConfigured: status.tvdbConfigured });
+      }
+    } catch (reason) {
+      addDebug('warning', 'Could not inspect provider credentials', errorMessage(reason));
+    }
+  }, [addDebug]);
+
+  async function saveProviderCredential(name: ProviderCredentialName, label: string) {
+    const value = providerCredentialDrafts[name]?.trim();
+    if (!value) return;
+    try {
+      await window.mediaRenamer?.setProviderCredential(name, value);
+      setProviderCredentialDrafts((current) => ({ ...current, [name]: '' }));
+      setProviderCredentialMessage({ status: 'success', message: `${label} saved securely.` });
+      await refreshProviderCredentials();
+    } catch (reason) {
+      setProviderCredentialMessage({ status: 'error', message: errorMessage(reason) });
+    }
+  }
+
+  async function removeProviderCredential(name: ProviderCredentialName, label: string) {
+    try {
+      await window.mediaRenamer?.deleteProviderCredential(name);
+      setProviderCredentialMessage({ status: 'success', message: `${label} removed.` });
+      await refreshProviderCredentials();
+    } catch (reason) {
+      setProviderCredentialMessage({ status: 'error', message: errorMessage(reason) });
+    }
+  }
+
+  async function exportAllSettings() {
+    setSettingsTransferMessage(undefined);
+    try {
+      const filePath = await window.mediaRenamer?.exportPreferences();
+      if (filePath) setSettingsTransferMessage({ status: 'success', message: `Settings exported to ${filePath}` });
+    } catch (reason) {
+      setSettingsTransferMessage({ status: 'error', message: errorMessage(reason) });
+    }
+  }
+
+  async function importAllSettings() {
+    setSettingsTransferMessage(undefined);
+    try {
+      const result = await window.mediaRenamer?.importPreferences();
+      if (result) window.location.reload();
+    } catch (reason) {
+      setSettingsTransferMessage({ status: 'error', message: errorMessage(reason) });
+    }
+  }
+
   useEffect(() => {
     void refreshExtensions();
   }, [refreshExtensions]);
+
+  useEffect(() => {
+    void refreshProviderCredentials();
+  }, [refreshProviderCredentials]);
 
   useEffect(() => {
     let active = true;
@@ -762,10 +831,13 @@ export default function App() {
         const job = jobs[cursor++];
         if (!job) return;
         const filename = filenameFromPath(job.path);
+        const size = await window.mediaRenamer?.mediaSize?.(job.path).catch(() => undefined);
+        if (probeRuns.current[job.path] !== job.run) continue;
+        setTechnicalTags((current) => ({ ...current, [job.path]: { ...current[job.path], sizeBytes: size } }));
         try {
           const detected = await window.mediaRenamer!.probeMedia(job.path);
           if (probeRuns.current[job.path] !== job.run) continue;
-          setTechnicalTags((current) => ({ ...current, [job.path]: detected }));
+          setTechnicalTags((current) => ({ ...current, [job.path]: { ...detected, sizeBytes: size } }));
           setProbeStates((current) => ({ ...current, [job.path]: 'complete' }));
           const summary = [detected.resolution, detected.videoCodec, detected.audioCodec, detected.channels, detected.audioLanguages?.map((language) => language.name).join(', '), detected.durationSeconds ? formatDuration(detected.durationSeconds * 1000) : undefined].filter(Boolean).join(' · ');
           addDebug('success', `Inspected ${filename}`, summary || 'No video or audio streams were detected.');
@@ -972,7 +1044,8 @@ export default function App() {
     const extensionMediaSettings = resolveExtensionMediaSettings(extensionContext, extensionPreferences, installedExtensions);
     const extensionDestination = resolveExtensionDestination(extensionContext, extensionPreferences, installedExtensions);
     const extensionMetadataFields = resolveExtensionMetadataBooleanFields(extensionContext, extensionPreferences, installedExtensions);
-    const extensionFilenameTokens = extensionMetadataFields.filter((field) => metadataOverride?.extensionBooleans?.[field.id]).map((field) => field.filenameToken);
+    const extensionFilenameTokens = extensionMetadataFields.filter((field) => metadataOverride?.extensionBooleans?.[field.id]
+      ?? automaticMetadataBoolean(field, extensionPreferences[field.extensionId]?.settings, technicalTags[path]?.sizeBytes)).map((field) => field.filenameToken);
     const effectiveShowFolderTemplate = extensionMediaSettings?.mediaKind === 'show' ? extensionMediaSettings.folderTemplate ?? showFolderTemplate : showFolderTemplate;
     const effectiveEpisodeTemplate = extensionMediaSettings?.mediaKind === 'show' ? extensionMediaSettings.fileTemplate ?? episodeTemplate : episodeTemplate;
     const effectiveMovieFolderTemplate = extensionMediaSettings?.mediaKind === 'movie' ? extensionMediaSettings.folderTemplate ?? movieFolderTemplate : movieFolderTemplate;
@@ -997,16 +1070,16 @@ export default function App() {
     const generatedTargetNameWithoutExtensionMetadata = activeMediaTab === 'movies'
       ? movieForPath && tags && !effectiveMovieError ? appendMovieVideoSuffix(formatMovieFilename(effectiveMovieTemplate, movieForPath.name, movieForPath.year, tags, extension, movieForPath.id, videoFilenameBudget, movieForPath.imdbId, movieForPath.collection), movieVideoRole) : undefined
       : filenameEpisodes.length && effectiveShowName && tags && !effectiveEpisodeError ? formatEpisodeFilename(effectiveEpisodeTemplate, effectiveShowName, effectiveShowYear, filenameEpisodes, tags, extension, effectiveTvdbId, videoFilenameBudget) : undefined;
-    const generatedTargetName = generatedTargetNameWithoutExtensionMetadata ? appendFilenameTokens(generatedTargetNameWithoutExtensionMetadata, extensionFilenameTokens) : undefined;
-    const targetName = filenameOverrides[path] ?? generatedTargetName;
+    const baseTargetName = filenameOverrides[path] ?? generatedTargetNameWithoutExtensionMetadata;
+    const targetName = baseTargetName ? appendFilenameTokens(baseTargetName, extensionFilenameTokens) : undefined;
     return {
       sourcePath: path,
       targetName,
       targetDirectory: moveFiles && activeMediaTab === 'movies' && movieFolder !== undefined ? destinationDirectoryForSource(path, extensionMediaSettings?.baseFolder ?? extensionDestination?.baseFolder ?? movieBaseFolder, movieFolder) : moveFiles && showFolder !== undefined ? destinationDirectoryForSource(path, extensionMediaSettings?.baseFolder ?? extensionDestination?.baseFolder ?? tvBaseFolder, showFolder) : undefined,
       configurationError: activeMediaTab === 'movies' && deferredMoviePaths.has(path)
         ? 'This filename contains TV episode numbering. Open it in TV mode or remove it from the movie batch.'
-        : activeMediaTab === 'movies' && movieVideoRoles[path]?.kind === 'sample'
-          ? 'This appears to be a sample video and will not be renamed. Remove it from the batch before continuing.'
+        : movieVideoRoles[path]?.kind === 'sample'
+          ? 'This appears to be a sample video. Use the clear action to remove it from the batch.'
         : tags?.editionError ?? (activeMediaTab === 'movies' ? effectiveMovieError : effectiveEpisodeError) ?? (moveFiles && activeMediaTab === 'movies' && effectiveMovieFolderError ? `Fix the movie folder pattern: ${effectiveMovieFolderError}` : moveFiles && activeMediaTab === 'shows' && effectiveShowFolderError ? `Fix the show folder pattern: ${effectiveShowFolderError}` : undefined),
       companionError: ambiguousCompanionsByVideo.get(path)?.length ? `${ambiguousCompanionsByVideo.get(path)!.length} companion file${ambiguousCompanionsByVideo.get(path)!.length === 1 ? '' : 's'} could belong to more than one imported video.` : undefined,
       companions,
@@ -1053,19 +1126,21 @@ export default function App() {
     return [{ items: [item, ...item.companions].flatMap((entry) => entry.targetPath ? [{ sourcePath: entry.sourcePath, targetPath: entry.targetPath }] : []) }];
   }), [preflightPlan]);
   const renameGroupIndexByPath = useMemo(() => new Map(executableGroups.flatMap((group, index) => group.items[0]?.sourcePath ? [[group.items[0].sourcePath, index] as const] : [])), [executableGroups]);
+  const activeRenameSourcePath = work?.file?.sourcePath;
   useEffect(() => {
     if (!autoScrollRenameProgress || !renaming || work?.operation !== 'Renaming' || work.groupIndex === undefined) return;
     const activePath = executableGroups[work.groupIndex]?.items[0]?.sourcePath;
     const activeRow = activePath ? matchRowElements.current.get(activePath) : undefined;
     if (!activeRow) return;
-    const scrollTarget = activeRow.querySelector<HTMLElement>('[data-row-scroll-anchor]') ?? activeRow;
+    const sidecarAnchor = activeRow.querySelector<HTMLElement>('[data-active-sidecar-scroll-anchor]');
+    const scrollTarget = sidecarAnchor ?? activeRow.querySelector<HTMLElement>('[data-row-scroll-anchor]') ?? activeRow;
     const frame = window.requestAnimationFrame(() => scrollTarget.scrollIntoView({
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-      block: 'center',
+      block: sidecarAnchor ? 'nearest' : 'center',
       inline: 'nearest',
     }));
     return () => window.cancelAnimationFrame(frame);
-  }, [autoScrollRenameProgress, executableGroups, renaming, work?.groupIndex, work?.operation]);
+  }, [activeRenameSourcePath, autoScrollRenameProgress, executableGroups, fileViewMode, renaming, work?.groupIndex, work?.operation]);
   const generatedSidecars = useMemo<PlexGeneratedAsset[]>(() => {
     if (!exportNfo && !exportPlexArtwork) return [];
     const assets: PlexGeneratedAsset[] = [];
@@ -1099,6 +1174,17 @@ export default function App() {
   }, [activeMediaTab, executableGroups, exportNfo, exportPlexArtwork, matchesByPath, moveFiles, movieMatches, show]);
   const executableFileCount = executableGroups.reduce((total, group) => total + group.items.length, 0);
   const unchangedPaths = useMemo(() => unchangedRenameItemPaths(preflightPlan), [preflightPlan]);
+  const featurettePaths = paths.filter((path) => {
+    const item = matchesByPath.get(path);
+    return !removingPaths.has(path) && (movieVideoRoles[path]?.kind === 'sample'
+      || (activeMediaTab === 'shows' && item?.likelyFeaturette && !item.match));
+  });
+  const sampleCount = featurettePaths.filter((path) => movieVideoRoles[path]?.kind === 'sample').length;
+  const featuretteCount = featurettePaths.length - sampleCount;
+  const clearExtrasLabel = [
+    sampleCount ? `${sampleCount} sample${sampleCount === 1 ? '' : 's'}` : '',
+    featuretteCount ? `${featuretteCount} likely featurette${featuretteCount === 1 ? '' : 's'}` : '',
+  ].filter(Boolean).join(' and ');
   const unchangedPathSet = useMemo(() => new Set(unchangedPaths), [unchangedPaths]);
   const movieBatchFilterCounts = useMemo(() => {
     const counts: Record<MovieBatchFilter, number> = { all: paths.length, ready: 0, review: 0, unmatched: 0, unchanged: 0, failed: 0, deferred: 0 };
@@ -1185,12 +1271,13 @@ export default function App() {
     window.setTimeout(() => row?.focus({ preventScroll: true }), 350);
   }
 
-  function clearUnchangedFiles() {
-    if (!unchangedPaths.length || removalTimers.current.__clearUnchanged !== undefined) return;
-    const targets = new Set(unchangedPaths);
+  function clearBatchFiles(targetPaths: string[], reason: 'unchanged' | 'featurette') {
+    const timerKey = reason === 'unchanged' ? '__clearUnchanged' : '__clearFeaturettes';
+    if (!targetPaths.length || removalTimers.current[timerKey] !== undefined) return;
+    const targets = new Set(targetPaths);
     setBatchRenameCompleted(false);
     setRemovingPaths((current) => new Set([...current, ...targets]));
-    removalTimers.current.__clearUnchanged = window.setTimeout(() => {
+    removalTimers.current[timerKey] = window.setTimeout(() => {
       const withoutPaths = <T,>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([path]) => !targets.has(path)));
       for (const path of targets) {
         probeRuns.current[path] = (probeRuns.current[path] ?? 0) + 1;
@@ -1216,8 +1303,8 @@ export default function App() {
       if (editingFilenamePath && targets.has(editingFilenamePath)) { setEditingFilenamePath(undefined); setFilenameDraft(''); }
       if (pinnedPreviewPath && targets.has(pinnedPreviewPath)) setPinnedPreviewPath(undefined);
       setRemovingPaths((current) => new Set([...current].filter((path) => !targets.has(path))));
-      delete removalTimers.current.__clearUnchanged;
-      addDebug('info', `Cleared ${targets.size} unchanged file${targets.size === 1 ? '' : 's'} from the batch`, 'Every removed video and companion already had its proposed name and location. No files were changed on disk.');
+      delete removalTimers.current[timerKey];
+      addDebug('info', `Cleared ${targets.size} ${reason} file${targets.size === 1 ? '' : 's'} from the batch`, 'No files were changed on disk.');
     }, 360);
   }
 
@@ -1275,6 +1362,7 @@ export default function App() {
       setShowMetadataAgent(resolveShowMetadataAgentPreference(saved));
       if (saved.titleMatching !== undefined) setTitleMatching(saved.titleMatching);
       if (saved.compactMultiEpisodeNames !== undefined) setCompactMultiEpisodeNames(saved.compactMultiEpisodeNames);
+      if (saved.duplicateFileAction !== undefined) setDuplicateFileAction(saved.duplicateFileAction);
       if (saved.tvBaseFolder !== undefined) setTvBaseFolder(saved.tvBaseFolder);
     }).catch((reason) => addDebug('warning', 'Could not load saved preferences', errorMessage(reason))).finally(() => {
       if (active) setPreferencesHydrated(true);
@@ -1369,9 +1457,10 @@ export default function App() {
       showMetadataAgentDefaultVersion: SHOW_METADATA_AGENT_DEFAULT_VERSION,
       titleMatching,
       compactMultiEpisodeNames,
+      duplicateFileAction,
       tvBaseFolder,
     }).catch((reason) => addDebug('warning', 'Could not save preferences', errorMessage(reason)));
-  }, [addDebug, autoClearCompletedBatch, autoScrollRenameProgress, clearSourceJunk, compactMultiEpisodeNames, completionChime, completionNotification, completionReport, completionReportAutoClose, confirmBeforeRename, createExternalRenameLog, developerMode, episodeTemplate, exportNfo, exportPlexArtwork, extensionPreferences, fileViewMode, matchConfidenceThreshold, movieBaseFolder, movieFolderTemplate, movieTemplate, preferencesHydrated, releaseAliasText, removeEmptySourceParents, renameLogFolder, savedBatchQueues, savedEpisodeTemplates, savedLibraryRoots, savedMatchDecisions, showFolderTemplate, showMetadataAgent, showRenameProgressModal, showRules, titleMatching, tvBaseFolder]);
+  }, [addDebug, autoClearCompletedBatch, autoScrollRenameProgress, clearSourceJunk, compactMultiEpisodeNames, completionChime, completionNotification, completionReport, completionReportAutoClose, confirmBeforeRename, createExternalRenameLog, developerMode, duplicateFileAction, episodeTemplate, exportNfo, exportPlexArtwork, extensionPreferences, fileViewMode, matchConfidenceThreshold, movieBaseFolder, movieFolderTemplate, movieTemplate, preferencesHydrated, releaseAliasText, removeEmptySourceParents, renameLogFolder, savedBatchQueues, savedEpisodeTemplates, savedLibraryRoots, savedMatchDecisions, showFolderTemplate, showMetadataAgent, showRenameProgressModal, showRules, titleMatching, tvBaseFolder]);
 
   useEffect(() => {
     void window.mediaRenamer?.getAppVersion().then((version) => {
@@ -1536,6 +1625,8 @@ export default function App() {
       setRenameConfirmationOpen(false);
       if (finished.result) {
         replaceBatchPaths(finished.result.operation.items, 'forward');
+        const deleted = new Set(finished.result.operation.deletedDuplicateFiles);
+        setPaths((current) => current.filter((path) => !deleted.has(path)));
         setLastRename(finished.result);
         if (completionReport) setRenameReport({ result: finished.result, moved: finished.moved ?? false });
       } else if (finished.error) setError(finished.error);
@@ -2451,8 +2542,9 @@ export default function App() {
         if (sidecar.groupIndex !== undefined && executableGroups[sidecar.groupIndex]) groupedSidecars.set(sidecar.groupIndex, [...(groupedSidecars.get(sidecar.groupIndex) ?? []), sidecar]);
         else ungroupedSidecars.push(sidecar);
       }
+      const originalTargets = new Map(renameGroups.flatMap((group) => group.items.map((item) => [item.sourcePath, item.targetPath] as const)));
       const executionGroups = executableGroups.flatMap((group, progressGroupIndex) => [
-        { items: [...group.items], progressGroupIndex },
+        { items: [...group.items], originalItems: group.items.map((item) => ({ ...item, targetPath: originalTargets.get(item.sourcePath) ?? item.targetPath })), progressGroupIndex, deleteDuplicate: duplicateFileAction !== 'rename' && group.items.some((item) => originalTargets.get(item.sourcePath) !== item.targetPath) },
         ...(groupedSidecars.get(progressGroupIndex) ?? []).map((sidecar) => ({ items: [{ sourcePath: sidecar.sourcePath, targetPath: sidecar.targetPath }], progressGroupIndex })),
       ]);
       executionGroups.push(...ungroupedSidecars.map((sidecar, index) => ({ items: [{ sourcePath: sidecar.sourcePath, targetPath: sidecar.targetPath }], progressGroupIndex: executableGroups.length + index })));
@@ -2475,6 +2567,7 @@ export default function App() {
         mediaKind: activeMediaTab,
         moveFiles,
         completionNotification,
+        duplicateFileAction,
       });
       const removedDirectoryCount = result.operation.removedSourceDirectories?.length ?? 0;
       const removedJunkCount = result.operation.removedSourceJunkFiles?.length ?? 0;
@@ -2483,7 +2576,8 @@ export default function App() {
       for (const warning of result.operation.sourceDirectoryCleanupWarnings ?? []) addDebug('warning', 'Source folder was kept', warning);
       if (result.operation.externalLogWarning) addDebug('warning', 'Could not save operation log', result.operation.externalLogWarning);
       const renamedVideos = new Set(result.operation.status === 'undone' ? [] : result.operation.items.filter((item) => isVideoPath(item.sourcePath)).map((item) => item.sourcePath));
-      const entireBatchRenamed = paths.length > 0 && paths.every((path) => renamedVideos.has(path));
+      const deleted = new Set(result.operation.deletedDuplicateFiles);
+      const entireBatchRenamed = paths.length > 0 && paths.every((path) => renamedVideos.has(path) || deleted.has(path));
       setLastRename(result);
       if (completionReport) setRenameReport({ result, moved: moveFiles });
       if (result.operation.status === 'completed') {
@@ -2503,6 +2597,7 @@ export default function App() {
         replaceBatchPaths(result.operation.items, 'forward');
         setBatchRenameCompleted(entireBatchRenamed);
       }
+      if (deleted.size) setPaths((current) => current.filter((path) => !deleted.has(path)));
       setRenameConfirmationOpen(false);
     } catch (reason) {
       setFailedRenameGroupIndex(renameProgressRef.current?.groupIndex);
@@ -2878,6 +2973,8 @@ export default function App() {
         : undefined;
     return resolveExtensionMetadataBooleanFields(context, extensionPreferences, installedExtensions);
   })() : [];
+  const metadataDraftFieldChecked = (field: typeof metadataDraftExtensionFields[number]) =>
+    metadataDraft?.extensionBooleans[field.id] ?? automaticMetadataBoolean(field, extensionPreferences[field.extensionId]?.settings, editingMetadataPath ? technicalTags[editingMetadataPath]?.sizeBytes : undefined);
   const metadataDraftPreview = editingMetadataPath && metadataDraft && !metadataDraftError ? (() => {
     const extension = filenameFromPath(editingMetadataPath).match(/(\.[^.]+)$/)?.[1] ?? '';
     const draftTags = {
@@ -2892,7 +2989,7 @@ export default function App() {
       group: metadataDraft.group.trim() || undefined,
       flags: [...metadataDraft.flags.split(',').map((flag) => flag.trim()).filter((flag) => Boolean(flag) && flag !== 'AI Upscale'), ...(metadataDraft.aiUpscale ? ['AI Upscale'] : [])],
     };
-    const tokens = metadataDraftExtensionFields.filter((field) => metadataDraft.extensionBooleans[field.id]).map((field) => field.filenameToken);
+    const tokens = metadataDraftExtensionFields.filter(metadataDraftFieldChecked).map((field) => field.filenameToken);
     if (activeMediaTab === 'movies') return movieFormatError ? undefined : appendFilenameTokens(formatMovieFilename(movieTemplate, metadataDraft.name.trim(), optionalMetadataNumber(metadataDraft.year), draftTags, extension, metadataDraft.providerId.trim() || undefined), tokens);
     const draftEpisodes = metadataDraft.episodes.map((episode) => ({ id: episode.id, season: Number(episode.season), number: Number(episode.number), title: episode.title.trim() }));
     return formatError ? undefined : appendFilenameTokens(formatEpisodeFilename(episodeTemplate, metadataDraft.name.trim(), optionalMetadataNumber(metadataDraft.year), draftEpisodes, draftTags, extension, metadataDraft.providerId.trim() || undefined), tokens);
@@ -3028,7 +3125,8 @@ export default function App() {
                   {checkingPlan ? <LoaderCircle className="spin" size={18}/> : preflightPlan.blockedCount || preflightError ? <TriangleAlert size={18}/> : <ShieldCheck size={18}/>}
                   <span role={paths.length > 0 ? 'status' : undefined} aria-live={paths.length > 0 ? 'polite' : undefined}><strong>{activeDebugDemo ? 'Debug simulation ready' : checkingPlan ? 'Checking destination files…' : preflightError ? 'Could not verify rename destinations' : preflightPlan.blockedCount ? `${preflightPlan.blockedCount} file${preflightPlan.blockedCount === 1 ? '' : 's'} blocked` : 'Rename plan passed preflight'}</strong><small>{activeDebugDemo ? `${preflightPlan.readyCount} demo row${preflightPlan.readyCount === 1 ? '' : 's'} · ${companionCount} simulated sidecar${companionCount === 1 ? '' : 's'} · ${activeDebugDemo.stepMilliseconds} ms steps · no disk access` : checkingPlan ? 'Duplicate names will be numbered automatically. Rename unlocks when the filesystem check finishes.' : preflightError ?? `${preflightPlan.readyCount} ready · ${companionCount} companion${companionCount === 1 ? '' : 's'} · ${preflightPlan.warningCount} warning${preflightPlan.warningCount === 1 ? '' : 's'}${preflightPlan.destinationDirectories.length ? ` · ${preflightPlan.destinationDirectories.length} destination folder${preflightPlan.destinationDirectories.length === 1 ? '' : 's'}` : ''}${preflightPlan.blockedCount ? ' · Review or ambiguous files must be resolved' : ' · No collisions detected'}`}</small></span>
                   {preflightError && paths.length > 0 && <button className="secondary" onClick={() => setPreflightAttempt((attempt) => attempt + 1)}>Retry</button>}
-                  {!preflightError && unchangedPaths.length > 0 && <button className="secondary clear-unchanged" onClick={clearUnchangedFiles}><Trash2 size={14}/> Clear {unchangedPaths.length} unchanged</button>}
+                  {!preflightError && unchangedPaths.length > 0 && <button className="secondary clear-unchanged" onClick={() => clearBatchFiles(unchangedPaths, 'unchanged')}><Trash2 size={14}/> Clear {unchangedPaths.length} unchanged</button>}
+                  {featurettePaths.length > 0 && <button className="secondary clear-unchanged" disabled={renaming || undoing} title="Remove these files from the batch" onClick={() => clearBatchFiles(featurettePaths, 'featurette')}><Trash2 size={14}/> Clear {clearExtrasLabel}</button>}
                   {!preflightError && preflightPlan.blockedCount > 0 && <button className="secondary show-blocked" onClick={showFirstBlockedFile}><Search size={14}/> Show blocked file</button>}
                   {confirmationActionCount > 0 && <button className="secondary confirm-suggestions" onClick={() => { setConfirmAllResult(undefined); setConfirmAllOpen(true); }}><FileCheck2 size={15}/> {confirmationSuggestions.length ? `Review ${confirmationActionCount} match${confirmationActionCount === 1 ? '' : 'es'}` : `Resolve ${confirmationBlockers.length} unmatched`}</button>}
                 </div></AnimatedPresence>
@@ -3040,6 +3138,8 @@ export default function App() {
             {paths.length > 0 && <div className={`match-list view-${fileViewMode} ${pinnedPreviewPath ? 'has-pinned-preview' : ''}`}>
               {visiblePaths.map((path) => {
                 const item = matchesByPath.get(path);
+                const likelyFeaturette = activeMediaTab === 'shows' && item?.likelyFeaturette && !item.match;
+                const removalLabel = movieVideoRoles[path]?.kind === 'sample' ? 'Sample' : likelyFeaturette ? 'Likely featurette' : undefined;
                 const movieFileMatch = movieMatches[path];
                 const deferredToTv = activeMediaTab === 'movies' && deferredMoviePaths.has(path);
                 const filename = item?.filename ?? filenameFromPath(path);
@@ -3060,7 +3160,8 @@ export default function App() {
                 const confirmed = confirmedPaths.has(path);
                 const movieVideoRole = movieVideoRoles[path];
                 const roleTag = movieVideoRole?.kind === 'multipart' ? `Part ${movieVideoRole.part}` : movieVideoRole?.kind === 'extra' ? movieVideoRole.extraType === 'behindthescenes' ? 'Behind the scenes' : movieVideoRole.extraType[0].toUpperCase() + movieVideoRole.extraType.slice(1) : movieVideoRole?.kind === 'sample' ? 'Sample' : undefined;
-                const detailTags = tags ? [roleTag, tags.edition ? `Edition: ${tags.edition}` : undefined, releaseQualityLabel(tags.source, tags.resolution), tags.source !== 'Unknown' ? tags.source : undefined, tags.webOrigin, tags.videoCodec, tags.audioCodec, tags.channels, tags.audioLanguages?.length ? `Audio: ${tags.audioLanguages.map((language) => language.name).join(', ')}` : undefined, ...tags.flags, tags.group].filter(Boolean) : [];
+                const audioLanguageTag = probeState === 'complete' || probeState === 'error' ? audioLanguagePresentation(tags?.audioLanguages, language) : undefined;
+                const detailTags = tags ? [roleTag, tags.edition ? `Edition: ${tags.edition}` : undefined, releaseQualityLabel(tags.source, tags.resolution), tags.source !== 'Unknown' ? tags.source : undefined, tags.webOrigin, tags.videoCodec, tags.audioCodec, tags.channels, ...tags.flags, tags.group].filter(Boolean) : [];
                 const extensionTitle = activeMediaTab === 'movies' ? movieFileMatch?.movie : show;
                 const extensionContext: ExtensionMediaContext | undefined = extensionTitle ? {
                   kind: activeMediaTab === 'movies' ? 'movie' : 'show',
@@ -3133,11 +3234,11 @@ export default function App() {
                     <div className="file-pair"><div className="original"><FileVideo size={15}/><span>{filename}</span></div><div className="arrow"><ChevronRight size={15}/></div><div className={`proposed ${matchExplanation ? 'has-match-tooltip' : ''} ${plannedTargetName && !deferredToTv ? 'editable' : ''}`} title={editingFilenamePath === path ? undefined : [matchExplanation, plannedTargetName && !deferredToTv ? 'Double-click to edit the proposed filename.' : undefined].filter(Boolean).join('\n') || undefined} onDoubleClick={(event) => { if (!plannedTargetName || deferredToTv) return; event.preventDefault(); event.stopPropagation(); startFilenameEditing(path, plannedTargetName); }}>{editingFilenamePath === path ? <><input autoFocus aria-label={`Edit proposed filename for ${filename}`} aria-invalid={Boolean(filenameDraftError)} value={filenameDraft} onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()} onChange={(event) => { setFilenameDraft(event.target.value); setFilenameDraftError(undefined); }} onBlur={() => saveFilenameEditing(path)} onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } else if (event.key === 'Escape') { event.preventDefault(); cancelFilenameEditing(); } }}/><span>{extension}</span>{filenameDraftError && <em className="plan-error">{filenameDraftError}</em>}</> : <>{deferredToTv ? 'TV episode detected' : item ? output : `Waiting for ${activeMediaTab === 'movies' ? 'movie' : 'show'} metadata`}<span>{item?.match ? extension : ''}</span>{probeState === 'error' && <em className="probe-error">Media details unavailable</em>}{blockingIssue && <em className="plan-error">{blockingIssue.message}</em>}</>}</div></div>
                     <AnimatedPresence show={fileViewMode === 'detailed'} className="file-details-presence"><div className="file-details">
                       {(reviewExplanation || visiblePlanIssues.length > 0) && <span className={`match-reasons ${blockingIssue ? 'has-error' : ''}`} title={[reviewExplanation, ...visiblePlanIssues.map((issue) => issue.message)].filter(Boolean).join(' ')}>{[reviewExplanation, ...visiblePlanIssues.map((issue) => issue.message)].filter(Boolean).join(' ')}</span>}
-                      <span className="detail-tags">{extensionBadges.map((badge) => <small className={`extension-badge ${badge.tone}`} key={`${badge.extensionId}:${badge.label}`}>{badge.label}</small>)}{detailTags.length ? detailTags.map((tag, index) => <small className={String(tag).toLocaleUpperCase() === 'UNCENSORED' ? 'warning-tag' : undefined} key={`${tag}-${index}`}>{tag}</small>) : extensionBadges.length === 0 ? <small>No release metadata</small> : null}</span>
+                      <span className="detail-tags">{extensionBadges.map((badge) => <small className={`extension-badge ${badge.tone}`} key={`${badge.extensionId}:${badge.label}`}>{badge.label}</small>)}{detailTags.map((tag, index) => <small className={String(tag).toLocaleUpperCase() === 'UNCENSORED' ? 'warning-tag' : undefined} key={`${tag}-${index}`}>{tag}</small>)}{audioLanguageTag && <small className={`audio-language-tag ${audioLanguageTag.tone}`} title={audioLanguageTag.title}>{audioLanguageTag.label}</small>}{!detailTags.length && !audioLanguageTag && extensionBadges.length === 0 ? <small>No release metadata</small> : null}</span>
                       {extensionWarnings.map((warning) => <span className={`extension-warning ${warning.tone}`} key={`${warning.extensionId}:${warning.message}`}><TriangleAlert size={12}/>{warning.message}</span>)}
                     </div></AnimatedPresence>
-                    <AnimatedPresence show={plannedCompanions.length > 0} className="companion-presence">{fileViewMode === 'compact' ? <div className={`companion-summary ${activeCompanion ? 'active' : ''}`}>{activeCompanion && activeCompanionLabel ? `${activeCompanionLabel} sidecar ${activeCompanionPercent}%` : `${plannedCompanions.length} companion file${plannedCompanions.length === 1 ? '' : 's'}`}</div> : <div className="companion-files">
-                      {plannedCompanions.map((companion) => <div className={companion.sourcePath === activeCompanion?.sourcePath ? 'active' : undefined} key={companion.sourcePath}>
+                    <AnimatedPresence show={plannedCompanions.length > 0} className="companion-presence">{fileViewMode === 'compact' ? <div data-active-sidecar-scroll-anchor={plannedCompanions.some((companion) => companion.sourcePath === activeRenameSourcePath) || undefined} className={`companion-summary ${activeCompanion ? 'active' : ''}`}>{activeCompanion && activeCompanionLabel ? `${activeCompanionLabel} sidecar ${activeCompanionPercent}%` : `${plannedCompanions.length} companion file${plannedCompanions.length === 1 ? '' : 's'}`}</div> : <div className="companion-files">
+                      {plannedCompanions.map((companion) => <div data-active-sidecar-scroll-anchor={companion.sourcePath === activeRenameSourcePath || undefined} className={companion.sourcePath === activeCompanion?.sourcePath ? 'active' : undefined} key={companion.sourcePath}>
                         {companion.kind === 'subtitle' ? <Captions size={12}/> : companion.kind === 'artwork' ? <FileImage size={12}/> : <FileText size={12}/>}
                         <span title={companion.sourceName}>{companion.sourceName}</span><ChevronRight size={11}/><strong title={companion.targetName}>{companion.targetName ?? `Waiting for ${activeMediaTab === 'movies' ? 'movie' : 'episode'} match`}</strong>
                         {companion.sourcePath === activeCompanion?.sourcePath && activeCompanionLabel && <em className="companion-operation" role="status"><span>{activeCompanionLabel}</span><small>{activeCompanionPercent}%</small></em>}
@@ -3156,7 +3257,7 @@ export default function App() {
                     <span><strong>Scanning media</strong><small>Streams</small></span>
                     <SmoothProgress value={0} max={100} label={`${filename} media information scan`} indeterminate/>
                   </div> : <div className="row-trailing">
-                    <div className="score"><strong>{displayedConfidence !== undefined ? `${Math.round(displayedConfidence * 100)}%` : blockingIssue ? '!' : unchanged ? '—' : deferredToTv ? 'TV' : '—'}</strong><small>{inspecting ? 'inspecting' : blockingIssue ? 'blocked' : unchanged ? 'unchanged' : deferredToTv ? 'deferred' : activeMediaTab === 'movies' ? movieFileMatch?.status ?? 'detecting' : confirmed ? 'confirmed' : status}</small></div>
+                    <div className={removalLabel ? "score likely-featurette" : "score"}><strong>{displayedConfidence !== undefined ? `${Math.round(displayedConfidence * 100)}%` : blockingIssue ? '!' : unchanged ? '—' : deferredToTv ? 'TV' : '—'}</strong><small>{removalLabel ?? (inspecting ? 'inspecting' : blockingIssue ? 'blocked' : unchanged ? 'unchanged' : deferredToTv ? 'deferred' : activeMediaTab === 'movies' ? movieFileMatch?.status ?? 'detecting' : confirmed ? 'confirmed' : status)}</small></div>
                     <div className={`row-extras with-edit ${(activeMediaTab === 'movies' || !keepReviewActionsFixed) ? 'with-review' : ''}`}>
                       <button className="row-refresh" aria-label={`Refresh media information for ${filename}`} title="Refresh media information" disabled={inspecting} onClick={() => void inspectMedia([path])}><RefreshCw className={inspecting ? 'spin' : ''} size={14}/></button>
                       <button className="row-remove" aria-label={`Remove ${filename} from batch`} title="Remove from batch" disabled={removing} onClick={() => removeFileFromBatch(path)}><Trash2 size={14}/></button>
@@ -3178,7 +3279,7 @@ export default function App() {
         </section>
       </main>
 
-      <footer><div><span className="legend confident"></span>{t('footer.ready', { count: preflightPlan.readyCount })} <span className="legend review"></span>{preflightError ? 'preflight failed' : t('footer.blocked', { count: preflightPlan.blockedCount })} <span className="tmdb-attribution">{activeMediaTab === 'shows' && activeShowMetadataAgent === 'tvdb-aired' ? 'Episode metadata supplied by TheTVDB. ' : ''}This product uses the TMDB API but is not endorsed or certified by TMDB.</span></div><div>{lastRename && ['completed', 'stopped', 'failed'].includes(lastRename.operation.status) && <button className="secondary" disabled={renaming || undoing} onClick={() => setUndoConfirmationOpen(true)}>{undoing ? <LoaderCircle className="spin" size={15}/> : <RotateCcw size={15}/>} {t('footer.undo')}</button>}<button className="secondary" disabled={!paths.length || checkingPlan || Boolean(preflightError) || renaming || undoing} onClick={() => void exportPlan()}>{t('footer.export')}</button><button className="primary" title={checkingPlan ? 'Waiting for the filesystem collision check' : preflightError ? 'Retry the failed preflight check before renaming' : undefined} disabled={!executableGroups.length || preflightPlan.blockedCount > 0 || checkingPlan || Boolean(preflightError) || renaming || undoing} onClick={() => confirmBeforeRename ? setRenameConfirmationOpen(true) : void executeRenames()}>{renaming ? <LoaderCircle className="spin" size={16}/> : null} {t('footer.rename', { count: preflightPlan.readyCount })} <ChevronRight size={16}/></button></div></footer>
+      <footer><div><span className="legend confident"></span>{t('footer.ready', { count: preflightPlan.readyCount })} <span className="legend review"></span>{preflightError ? 'preflight failed' : t('footer.blocked', { count: preflightPlan.blockedCount })} <span className="tmdb-attribution">{activeMediaTab === 'shows' && activeShowMetadataAgent === 'tvdb-aired' ? 'Episode metadata supplied by TheTVDB. ' : ''}This product uses the TMDB API but is not endorsed or certified by TMDB.</span></div><div>{lastRename && ['completed', 'stopped', 'failed'].includes(lastRename.operation.status) && <button className="secondary" disabled={renaming || undoing} onClick={() => setUndoConfirmationOpen(true)}>{undoing ? <LoaderCircle className="spin" size={15}/> : <RotateCcw size={15}/>} {t('footer.undo')}</button>}<button className="secondary" disabled={!paths.length || checkingPlan || Boolean(preflightError) || renaming || undoing} onClick={() => void exportPlan()}>{t('footer.export')}</button><button className="primary" title={checkingPlan ? 'Waiting for the filesystem collision check' : preflightError ? 'Retry the failed preflight check before renaming' : undefined} disabled={!executableGroups.length || preflightPlan.blockedCount > 0 || checkingPlan || Boolean(preflightError) || renaming || undoing} onClick={() => (confirmBeforeRename || duplicateFileAction === 'hash') ? setRenameConfirmationOpen(true) : void executeRenames()}>{renaming ? <LoaderCircle className="spin" size={16}/> : null} {t('footer.rename', { count: preflightPlan.readyCount })} <ChevronRight size={16}/></button></div></footer>
 
       {posterPreview && <div className="poster-preview-layer">
         <button className="poster-preview-backdrop" aria-label={`Close ${posterPreview.kind} preview`} onClick={() => { setPosterPreview(undefined); setPosterZoomed(false); }}/>
@@ -3212,7 +3313,7 @@ export default function App() {
               <label><span>Release group</span><input placeholder="QxR" value={metadataDraft.group} onChange={(event) => setMetadataDraft({ ...metadataDraft, group: event.target.value })}/></label>
               <label className="wide"><span>Flags</span><input placeholder="Comma-separated" value={metadataDraft.flags} onChange={(event) => setMetadataDraft({ ...metadataDraft, flags: event.target.value })}/></label>
             </div></section>
-            {metadataDraftExtensionFields.length > 0 && <section><h3>Extension metadata</h3><div className="metadata-field-grid release-fields">{metadataDraftExtensionFields.map((field) => <label key={field.id} title={field.description}><span>{field.label}</span><span className="boolean-field"><input type="checkbox" checked={Boolean(metadataDraft.extensionBooleans[field.id])} onChange={(event) => setMetadataDraft({ ...metadataDraft, extensionBooleans: { ...metadataDraft.extensionBooleans, [field.id]: event.target.checked } })}/><span>{metadataDraft.extensionBooleans[field.id] ? 'Yes' : 'No'}</span></span><small>{field.description}</small></label>)}</div></section>}
+            {metadataDraftExtensionFields.length > 0 && <section><h3>Extension metadata</h3><div className="metadata-field-grid release-fields">{metadataDraftExtensionFields.map((field) => <label key={field.id} title={field.description}><span>{field.label}</span><span className="boolean-field"><input type="checkbox" checked={metadataDraftFieldChecked(field)} onChange={(event) => setMetadataDraft({ ...metadataDraft, extensionBooleans: { ...metadataDraft.extensionBooleans, [field.id]: event.target.checked } })}/><span>{metadataDraftFieldChecked(field) ? 'Yes' : 'No'}</span></span><small>{field.description}</small></label>)}</div></section>}
             <section className={`metadata-live-preview ${metadataDraftError ? 'invalid' : ''}`}><h3>Filename preview</h3><code>{metadataDraftError ?? metadataDraftPreview ?? 'The active filename template is invalid.'}</code></section>
           </div>
           <div className="metadata-editor-actions">{metadataOverrides[editingMetadataPath] && <button type="button" className="secondary" onClick={() => { setMetadataOverrides((current) => Object.fromEntries(Object.entries(current).filter(([path]) => path !== editingMetadataPath))); setEditingMetadataPath(undefined); setMetadataDraft(undefined); }}>Reset to detected</button>}<span/><button type="button" className="secondary" onClick={() => { setEditingMetadataPath(undefined); setMetadataDraft(undefined); }}>Cancel</button><button className="primary" disabled={Boolean(metadataDraftError)}><FilePenLine size={15}/> Save metadata</button></div>
@@ -3280,7 +3381,7 @@ export default function App() {
         <section className="confirmation-dialog" role="alertdialog" aria-modal="true" aria-labelledby="rename-title" aria-describedby="rename-description">
           <span className="confirmation-icon"><FileCheck2 size={20}/></span>
           <h2 id="rename-title">{renaming ? `Sorting ${work?.groupsTotal ?? executableGroups.length} ${activeMediaTab === 'movies' ? 'movie' : 'episode'}${(work?.groupsTotal ?? executableGroups.length) === 1 ? '' : 's'}` : `Rename ${executableGroups.length} ${activeMediaTab === 'movies' ? 'movie' : 'episode'}${executableGroups.length === 1 ? '' : 's'}?`}</h2>
-          <p id="rename-description">{renaming && work ? `${Math.max(0, work.total - renameCompletedFiles)} of ${work.total} files across ${work.groupsTotal ?? executableGroups.length} ${activeMediaTab === 'movies' ? 'movies' : 'episodes'} remain. You can leave this view and return while the operation continues.` : <>This will rename or move {executableFileCount} file{executableFileCount === 1 ? '' : 's'}, including companion files. Existing destinations are automatically given an increment such as <code>(2)</code>, and the complete operation is logged for undo.{moveFiles && removeEmptySourceParents ? ' Empty source and companion folders will be removed after the move.' : ''}</>}</p>
+          <p id="rename-description">{renaming && work ? `${Math.max(0, work.total - renameCompletedFiles)} of ${work.total} files across ${work.groupsTotal ?? executableGroups.length} ${activeMediaTab === 'movies' ? 'movies' : 'episodes'} remain. You can leave this view and return while the operation continues.` : <>This will rename or move {executableFileCount} file{executableFileCount === 1 ? '' : 's'}, including companion files. {duplicateFileAction === 'delete' ? 'Sources whose destination filename is already occupied will be permanently deleted and cannot be restored with Undo.' : duplicateFileAction === 'hash' ? 'Identical files will be permanently deleted. Different files will get a numbered suffix.' : <>Existing destinations are automatically given an increment such as <code>(2)</code>.</>} The rename operation is logged for undo.{moveFiles && removeEmptySourceParents ? ' Empty source and companion folders will be removed after the move.' : ''}</>}</p>
           {renaming && work && <div className="rename-progress-details" role="status" aria-live="polite">
             <div className="rename-progress-heading"><strong>{work.operation === 'Undoing' ? 'Undoing completed renames' : renameControl === 'stop' ? 'Stopping after the current file' : renameControl === 'undo' ? 'Stopping and restoring files' : renameBatchPhase === 'preparing' ? 'Preparing the rename list' : renameBatchPhase === 'finalising' ? 'Finalising the rename operation' : work.groupsTotal ? `Sorting ${activeMediaTab === 'movies' ? 'movie' : 'episode'} ${(work.groupIndex ?? 0) + 1} of ${work.groupsTotal}` : renameCompleted < renameTotal ? `Processing file ${renameCompletedFiles + 1} of ${renameTotal}` : `Renamed ${renameTotal} files`}</strong><span>{renamePercent}%</span></div>
             <SmoothProgress className="rename-progress" value={renameCompleted} max={renameTotal} label="Overall file progress" indeterminate={work.operation === 'Renaming' && renameCompleted === 0} active={work.operation === 'Renaming' && renameCompleted > 0 && renameCompleted < renameTotal}/>
@@ -3308,6 +3409,7 @@ export default function App() {
           <div className="rename-report-grid">
             <span><strong>{reportOperation.items.length}</strong><small>Files processed</small></span>
             <span><strong>{reportOperation.removedSourceJunkFiles?.length ?? 0}</strong><small>Junk files cleared</small></span>
+            {!!reportOperation.deletedDuplicateFiles?.length && <span><strong>{reportOperation.deletedDuplicateFiles.length}</strong><small>Duplicates deleted</small></span>}
             <span><strong>{reportOperation.removedSourceDirectories?.length ?? 0}</strong><small>Folders removed</small></span>
             <span className={reportWarnings ? 'has-warnings' : ''}><strong>{reportWarnings}</strong><small>Warnings</small></span>
           </div>
@@ -3384,6 +3486,7 @@ export default function App() {
               <div className="preferences-navigation-scroll">
                 {([
                   ['general', Settings, 'General', 'Appearance and file list'],
+                  ['providers', KeyRound, 'API keys', 'Metadata provider access'],
                   ['libraries', FolderTree, 'Libraries & naming', 'Destinations and templates'],
                   ['renaming', RefreshCw, 'Renaming', 'Moves, sidecars and completion'],
                   ['extensions', Sparkles, 'Extensions', 'Optional integrations'],
@@ -3397,7 +3500,13 @@ export default function App() {
               </div>
             </nav>
             <main className="preferences-content">
-              <header className="preferences-content-heading"><p className="eyebrow">{preferenceSection === 'general' ? 'APPLICATION' : preferenceSection === 'libraries' ? 'MEDIA LIBRARIES' : preferenceSection === 'renaming' ? 'FILE OPERATIONS' : preferenceSection === 'extensions' ? 'OPTIONAL FEATURES' : preferenceSection === 'advanced' ? 'POWER USER' : preferenceSection === 'debugging' ? 'TROUBLESHOOTING' : 'MEDIA RENAMER'}</p><h2>{preferenceSection === 'general' ? 'General' : preferenceSection === 'libraries' ? 'Libraries & naming' : preferenceSection === 'renaming' ? 'Renaming' : preferenceSection === 'extensions' ? 'Extensions' : preferenceSection === 'advanced' ? 'Advanced' : preferenceSection === 'debugging' ? 'Debugging' : 'About'}</h2></header>
+              <header className="preferences-content-heading"><p className="eyebrow">{preferenceSection === 'general' ? 'APPLICATION' : preferenceSection === 'providers' ? 'METADATA ACCESS' : preferenceSection === 'libraries' ? 'MEDIA LIBRARIES' : preferenceSection === 'renaming' ? 'FILE OPERATIONS' : preferenceSection === 'extensions' ? 'OPTIONAL FEATURES' : preferenceSection === 'advanced' ? 'POWER USER' : preferenceSection === 'debugging' ? 'TROUBLESHOOTING' : 'MEDIA RENAMER'}</p><h2>{preferenceSection === 'general' ? 'General' : preferenceSection === 'providers' ? 'API keys' : preferenceSection === 'libraries' ? 'Libraries & naming' : preferenceSection === 'renaming' ? 'Renaming' : preferenceSection === 'extensions' ? 'Extensions' : preferenceSection === 'advanced' ? 'Advanced' : preferenceSection === 'debugging' ? 'Debugging' : 'About'}</h2></header>
+          <section hidden={preferenceSection !== 'providers'} className="preference-section provider-key-settings"><h3>Metadata provider credentials</h3><p>Media Renamer uses built-in access when this copy provides it. Add your own credentials only for providers shown as missing or when you want to override built-in TMDB access.</p>{providerCredentialStatus?.available === false && <div className="notice"><AlertCircle size={17}/><span><strong>Secure credential storage is unavailable.</strong> API keys cannot be saved on this system.</span></div>}{([
+            ['TMDB_ACCESS_TOKEN', 'TMDB access token', providerCredentialStatus?.tmdbSaved, providerCredentialStatus?.tmdbBuiltIn ? 'Built-in access is available. A saved token overrides it.' : providerCredentialStatus?.tmdbConfigured ? 'TMDB access is already configured outside the app.' : 'Required for TMDB movie and artwork searches in this copy.'],
+            ['TVDB_API_KEY', 'TVDB API key', providerCredentialStatus?.tvdbSaved, providerCredentialStatus?.tvdbConfigured ? 'TVDB access is already configured outside the app.' : 'Required for TV episode numbering and matching.'],
+            ['TVDB_SUBSCRIBER_PIN', 'TVDB subscriber PIN', providerCredentialStatus?.tvdbPinSaved, 'Optional. Enter only when your TVDB key requires a subscriber PIN.'],
+          ] as Array<[ProviderCredentialName, string, boolean | undefined, string]>).map(([name, label, saved, description]) => <label className="extension-text-setting extension-secret-setting" key={name}><span><strong>{label}</strong><small>{saved ? 'Saved securely in the operating system credential vault. Enter a new value only to replace it.' : description}</small></span><span className="extension-secret-control"><input type="password" autoComplete="new-password" value={providerCredentialDrafts[name] ?? ''} aria-label={label} placeholder={saved ? 'Saved — enter a replacement' : 'Paste credential'} disabled={providerCredentialStatus?.available === false} onChange={(event) => setProviderCredentialDrafts((current) => ({ ...current, [name]: event.target.value }))} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void saveProviderCredential(name, label); } }}/><span className="destination-actions"><button type="button" className="secondary" disabled={providerCredentialStatus?.available === false || !providerCredentialDrafts[name]?.trim()} onClick={() => void saveProviderCredential(name, label)}><ShieldCheck size={14}/>{saved ? 'Replace' : 'Save'}</button>{saved && <button type="button" className="icon-button" aria-label={`Remove ${label}`} onClick={() => void removeProviderCredential(name, label)}><Trash2 size={14}/></button>}</span></span></label>)}{providerCredentialMessage && <output className={`settings-transfer-message ${providerCredentialMessage.status}`} role="status">{providerCredentialMessage.status === 'success' ? <Check size={14}/> : <AlertCircle size={14}/>} {providerCredentialMessage.message}</output>}</section>
+          <section hidden={preferenceSection !== 'general'} className="preference-section settings-transfer"><h3>Import &amp; export</h3><p>Move all application preferences, library paths, templates, saved queues, rules, and extension settings in one JSON file. API keys stay in the operating system credential vault and are never included.</p><div className="destination-actions"><button type="button" className="secondary" onClick={() => void importAllSettings()}><Upload size={14}/>Import settings</button><button type="button" className="secondary" onClick={() => void exportAllSettings()}><Download size={14}/>Export settings</button></div>{settingsTransferMessage && <output className={`settings-transfer-message ${settingsTransferMessage.status}`} role="status">{settingsTransferMessage.status === 'success' ? <Check size={14}/> : <AlertCircle size={14}/>} {settingsTransferMessage.message}</output>}</section>
           <section hidden={preferenceSection !== 'general'} className="preference-section language-settings"><h3>{t('prefs.language')}</h3><p>{t('prefs.languageHelp')}</p><label><span>{t('prefs.systemLanguage')}</span><select value={languagePreference} onChange={(event) => setLanguagePreference(event.target.value as LanguagePreference)}>{LANGUAGE_OPTIONS.map((option) => <option value={option.value} key={option.value}>{option.value === 'system' ? `${t('common.automatic')} — ${LANGUAGE_OPTIONS.find((candidate) => candidate.value === language)?.label ?? 'English'}` : option.label}</option>)}</select></label></section>
           <section hidden={preferenceSection !== 'general'} className="preference-section"><h3>{t('prefs.appearance')}</h3><p>{t('prefs.appearanceHelp')}</p><div className="theme-switcher" role="group" aria-label="Light and dark appearance">
             {([['system', Monitor, t('common.automatic')], ['light', Sun, t('common.light')], ['dark', Moon, t('common.dark')]] as const).map(([value, Icon, label]) => (
@@ -3416,6 +3525,22 @@ export default function App() {
           </div><label className="preference-toggle"><span><ListChecks size={17}/><span><strong>{t('prefs.autoScrollRenameProgress')}</strong><small>{t('prefs.autoScrollRenameProgressHelp')}</small></span></span><input type="checkbox" checked={autoScrollRenameProgress} onChange={(event) => setAutoScrollRenameProgress(event.target.checked)}/></label></section>
           <section hidden={preferenceSection !== 'advanced'} className={`preference-section release-alias-settings ${parsedReleaseAliases.errors.length ? 'invalid' : ''}`}><h3>Release-tag and edition aliases</h3><p>Add personal filename vocabulary without replacing the built-in detector. Matches are case-insensitive, separator-tolerant, and require complete tokens.</p><label><span><strong>Aliases</strong><small><code>field = filename alias =&gt; output</code>; web origins may add <code>| shorthand</code>.</small></span><textarea value={releaseAliasText} onChange={(event) => setReleaseAliasText(event.target.value)} spellCheck={false} placeholder={'source = web download => WEB-DL\nedition = mindbending => Mind Bending\nvideoCodec = AVC => H.264\nwebOrigin = crunchy premium => Crunchyroll | CR'}/></label><small className="release-alias-fields">Fields: <code>source</code> <code>resolution</code> <code>videoCodec</code> <code>audioCodec</code> <code>channels</code> <code>flag</code> <code>webOrigin</code> <code>edition</code></small>{parsedReleaseAliases.errors.length ? <ul className="release-alias-errors">{parsedReleaseAliases.errors.map((error) => <li key={error}>{error}</li>)}</ul> : <div className="release-alias-status"><Check size={13}/>{parsedReleaseAliases.aliases.length ? `${parsedReleaseAliases.aliases.length} custom alias${parsedReleaseAliases.aliases.length === 1 ? '' : 'es'} active` : 'Built-in vocabulary only'}</div>}{releaseAliasText && <button className="clear-overrides" onClick={() => setReleaseAliasText('')}>Clear custom aliases</button>}</section>
           <section hidden={preferenceSection !== 'general'} className="preference-section"><h3>Reusable batch queues</h3><p>Reload a saved set of source files without changing anything on disk.</p>{savedBatchQueues.length ? savedBatchQueues.map((queue) => <div className="destination-row standalone" key={queue.id}><span><strong>{queue.name}</strong><small>{queue.mediaType === 'movies' ? 'Movies' : 'TV'} · {queue.paths.length} file{queue.paths.length === 1 ? '' : 's'}</small></span><span className="destination-actions"><button className="secondary" onClick={() => loadSavedQueue(queue)}><FolderOpen size={14}/>Load</button><button className="icon-button" aria-label={`Delete ${queue.name}`} onClick={() => setSavedBatchQueues((current) => current.filter((item) => item.id !== queue.id))}><Trash2 size={14}/></button></span></div>) : <small>No saved queues. Use Save queue above the file list.</small>}</section>
+          <section hidden={preferenceSection !== 'renaming'} className="preference-section">
+            <h3>Duplicate filenames</h3>
+            <p>Choose what happens when files would use the same destination name.</p>
+            <div className="view-mode-switcher" role="group" aria-label="Duplicate filenames">
+              {([
+                ['rename', 'Rename with a number', 'Keep both files using a suffix such as (2).'],
+                ['hash', 'Check file hashes', 'Delete identical copies. Number files with different contents.'],
+                ['delete', 'Delete duplicate', 'Keep the existing destination and delete the incoming copy.'],
+              ] as const).map(([value, label, description]) => (
+                <button key={value} type={'button'} className={duplicateFileAction === value ? 'active' : ''} aria-pressed={duplicateFileAction === value} onClick={() => setDuplicateFileAction(value)}>
+                  <strong>{label}</strong><small>{description}</small>
+                </button>
+              ))}
+            </div>
+            {duplicateFileAction !== 'rename' && <div className="notice"><TriangleAlert size={17}/><span>Duplicate deletions are permanent. Undo can restore renamed files.</span></div>}
+          </section>
           <section hidden={preferenceSection !== 'renaming'} className="preference-section"><h3>{t('prefs.fileMoves')}</h3><p>{t('prefs.fileMovesHelp')}</p><label className="preference-toggle"><span><Trash2 size={17}/><span><strong>{t('prefs.clearJunk')}</strong><small>{t('prefs.clearJunkHelp')}</small></span></span><input type="checkbox" checked={clearSourceJunk} onChange={(event) => setClearSourceJunk(event.target.checked)}/></label><label className="preference-toggle"><span><FolderTree size={17}/><span><strong>{t('prefs.removeEmpty')}</strong><small>{t('prefs.removeEmptyHelp')}</small></span></span><input type="checkbox" checked={removeEmptySourceParents} onChange={(event) => setRemoveEmptySourceParents(event.target.checked)}/></label></section>
           <section hidden={preferenceSection !== 'renaming'} className="preference-section"><h3>Plex metadata sidecars</h3><p>Create Plex NFO metadata and local artwork as part of the same reversible rename operation.</p><label className="preference-toggle"><span><FileText size={17}/><span><strong>Export NFO files</strong><small>Write movie, series, and episode NFOs, including multi-episode records.</small></span></span><input type="checkbox" checked={exportNfo} onChange={(event) => setExportNfo(event.target.checked)}/></label><label className="preference-toggle"><span><FileImage size={17}/><span><strong>Download Plex artwork</strong><small>Save every available provider poster, background, logo, and episode thumbnail using Plex names.</small></span></span><input type="checkbox" checked={exportPlexArtwork} onChange={(event) => setExportPlexArtwork(event.target.checked)}/></label></section>
           <section hidden={preferenceSection !== 'extensions'} className="preference-section extension-settings"><div className="extension-heading"><span><h3>Extensions</h3><p>Install optional packages that classify matched media and choose different destinations without changing the core renamer.</p></span><span className="destination-actions"><button className="icon-button" aria-label="Install extension" title="Install extension" disabled={extensionOperation || !window.mediaRenamer?.installExtension} onClick={() => void addExtension()}><FolderPlus size={16}/></button><button className="icon-button" aria-label="Open extensions folder" title="Open extensions folder" disabled={!window.mediaRenamer?.openExtensionsDirectory} onClick={() => void window.mediaRenamer?.openExtensionsDirectory()}><FolderOpen size={16}/></button></span></div>{installedExtensions.length ? installedExtensions.map((extension) => {
@@ -3424,10 +3549,34 @@ export default function App() {
             const sourceLabel = extension.source === 'development' ? 'Development' : extension.source === 'preinstalled' ? 'Preinstalled' : 'Installed';
             const mediaTabSettingKeys = new Set((extension.mediaSettingsTabs ?? []).map((tab) => tab.baseFolderSettingKey));
             const localSettings = extension.settings.filter((setting) => !mediaTabSettingKeys.has(setting.key));
-            const hasLocalOptions = (extension.capabilities?.length ?? 0) > 0 || localSettings.length > 0 || (extension.statisticsAdapters?.length ?? 0) > 0 || extension.canUninstall;
-            return <article className={`extension-card ${extensionPreference.enabled ? 'enabled' : 'disabled'}`} key={extension.id}><header className="extension-card-heading"><Sparkles size={19}/><span className="extension-card-summary"><span className="extension-card-title"><h3>{extension.name}</h3><small className="extension-source">{sourceLabel}</small><small className="extension-version">v{extension.version}</small></span><p>{extension.description}</p></span><label className="extension-enable"><span>{extensionPreference.enabled ? 'Enabled' : 'Enable'}</span><input type="checkbox" checked={extensionPreference.enabled} onChange={(event) => setExtensionPreferences((current) => ({ ...current, [extension.id]: { ...current[extension.id], enabled: event.target.checked, settings: current[extension.id]?.settings ?? {} } }))}/></label></header><fieldset className="extension-options" disabled={!extensionPreference.enabled}>{!hasLocalOptions && <div className="extension-options-empty"><strong>No additional options</strong><small>{(extension.mediaSettingsTabs?.length ?? 0) > 0 ? 'Library destinations and naming options are available under Libraries & naming.' : 'This extension is ready to use when enabled.'}</small></div>}{(extension.capabilities ?? []).map((capability) => {
+            const sizeFields = (extension.metadataBooleanFields ?? []).filter((field) => field.defaultBelowMb !== undefined);
+            const hasLocalOptions = (extension.capabilities?.length ?? 0) > 0 || localSettings.length > 0 || sizeFields.length > 0 || (extension.statisticsAdapters?.length ?? 0) > 0 || extension.canUninstall;
+            const saveSizeSetting = (key: string, value: string) => setExtensionPreferences((current) => {
+              const preference = current[extension.id] ?? { enabled: false, settings: {} };
+              return { ...current, [extension.id]: { ...preference, settings: { ...preference.settings, [key]: value } } };
+            });
+            return <article className={`extension-card ${extensionPreference.enabled ? 'enabled' : 'disabled'}`} key={extension.id}><header className="extension-card-heading"><ExtensionIcon name={extension.icon}/><span className="extension-card-summary"><span className="extension-card-title"><h3>{extension.name}</h3><small className="extension-source">{sourceLabel}</small><small className="extension-version">v{extension.version}</small></span><p>{extension.description}</p></span><label className="extension-enable"><span>{extensionPreference.enabled ? 'Enabled' : 'Enable'}</span><input type="checkbox" checked={extensionPreference.enabled} onChange={(event) => setExtensionPreferences((current) => ({ ...current, [extension.id]: { ...current[extension.id], enabled: event.target.checked, settings: current[extension.id]?.settings ?? {} } }))}/></label></header><fieldset className="extension-options" disabled={!extensionPreference.enabled}>{!hasLocalOptions && <div className="extension-options-empty"><strong>No additional options</strong><small>{(extension.mediaSettingsTabs?.length ?? 0) > 0 ? 'Library destinations and naming options are available under Libraries & naming.' : 'This extension is ready to use when enabled.'}</small></div>}{(extension.capabilities ?? []).map((capability) => {
               const granted = extensionPreference.grantedCapabilities?.includes(capability.id) ?? false;
               return <label className="extension-capability" key={capability.id}><span><ShieldCheck size={16}/><span><strong>{capability.id === 'network.metadata' ? 'Metadata network access' : capability.id === 'home-assistant.statistics' ? 'Home Assistant statistics access' : capability.id}</strong><small>{capability.reason}</small>{capability.origins?.length ? <code>{capability.origins.join(', ')}</code> : null}</span></span><input type="checkbox" checked={granted} onChange={(event) => setExtensionPreferences((current) => { const existing = current[extension.id] ?? { enabled: false, settings: {} }; const grants = new Set(existing.grantedCapabilities ?? []); if (event.target.checked) grants.add(capability.id); else grants.delete(capability.id); return { ...current, [extension.id]: { ...existing, grantedCapabilities: [...grants] } }; })}/></label>;
+            })}{sizeFields.map((field) => {
+              const enabledKey = `auto-below-mb.${field.key}`;
+              const thresholdKey = `below-mb.${field.key}`;
+              const automatic = extensionPreference.settings[enabledKey] === 'on';
+              const threshold = extensionPreference.settings[thresholdKey] ?? String(field.defaultBelowMb);
+              const inputId = `extension-threshold-${extension.id}:${field.key}`;
+              return <div className="extension-text-setting extension-size-setting" key={field.key}>
+                <label className="extension-size-toggle"><input type="checkbox" checked={automatic} onChange={(event) => saveSizeSetting(enabledKey, event.target.checked ? 'on' : 'off')}/> Automatically apply {field.filenameToken}</label>
+                <fieldset className="extension-size-threshold" disabled={!automatic}>
+                  <legend>Apply below this file size (MB)</legend>
+                  <div className="extension-size-controls">
+                  <input type="range" min={0} max={500} value={Math.min(500, Number(threshold))} disabled={!automatic} aria-label={`${field.label} threshold slider (MB)`} onChange={(event) => saveSizeSetting(thresholdKey, event.target.value)}/>
+                  <input id={inputId} aria-label="File size threshold (MB)" type="number" min={0} step="any" value={threshold} onChange={(event) => {
+                    const { value, valueAsNumber } = event.target;
+                    if (!value || (Number.isFinite(valueAsNumber) && valueAsNumber >= 0)) saveSizeSetting(thresholdKey, value);
+                  }} onBlur={() => { if (!threshold) saveSizeSetting(thresholdKey, String(field.defaultBelowMb)); }}/>
+                  </div>
+                </fieldset>
+              </div>;
             })}{localSettings.map((setting) => {
               const value = extensionPreference.settings[setting.key] ?? '';
               if (setting.type === 'directory') return <div className="destination-row standalone" key={setting.key}><span><strong>{setting.label}</strong><small>{value || setting.description}</small></span><span className="destination-actions"><button className="secondary" onClick={() => void chooseExtensionFolder(extension.id, setting.key, setting.pickerKind)}><FolderTree size={14}/>{value ? 'Change' : 'Choose'}</button>{value && <button className="icon-button" aria-label={`Clear ${setting.label}`} onClick={() => setExtensionPreferences((current) => ({ ...current, [extension.id]: { ...current[extension.id], enabled: current[extension.id]?.enabled ?? false, settings: Object.fromEntries(Object.entries(current[extension.id]?.settings ?? {}).filter(([key]) => key !== setting.key)) } }))}><X size={14}/></button>}</span></div>;
@@ -3562,8 +3711,8 @@ export default function App() {
           <div hidden={preferenceSection !== 'about'} className="about-preferences">
             <section className="about-hero">
               <div className="about-logo-lockup">
-                <img className="about-app-logo" src="/media-renamer-icon.png" alt=""/>
-                <a className="about-author-badge" href="https://github.com/manix84" target="_blank" rel="noopener noreferrer" aria-label="View Rob's GitHub profile"><span aria-hidden="true"/></a>
+                <img className="about-app-logo" src={bundledAsset('media-renamer-icon.png')} alt=""/>
+                <a className="about-author-badge" href="https://github.com/manix84" target="_blank" rel="noopener noreferrer" aria-label="View Rob's GitHub profile"><span aria-hidden="true" style={{ '--avatar-image': `url(${bundledAsset('rob-avatar.svg')})` } as CSSProperties}/></a>
               </div>
               <h3>Media Renamer</h3>
               <p>A confidence-first desktop renamer for TV episodes and movies.</p>
@@ -3587,7 +3736,7 @@ export default function App() {
               </div>
               <small className="about-sponsor-note">Sponsorship supports maintenance, releases and continued free access.</small>
             </section>
-            <section className="preference-section provider-credits"><h3>Credits &amp; licences</h3><p>Media Renamer uses independent metadata services and open-source software. Provider names and logos remain the property of their respective owners.</p><div className="provider-credit"><a className="provider-logo-link" href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer" aria-label="Visit The Movie Database"><img src="/tmdb-logo.svg" alt="The Movie Database (TMDB)"/></a><span><strong>The Movie Database</strong><small>This product uses the TMDB API but is not endorsed or certified by TMDB.</small></span></div><div className="provider-credit"><a className="provider-logo-link" href="https://thetvdb.com/" target="_blank" rel="noopener noreferrer" aria-label="Visit TheTVDB"><img className="thetvdb-logo dark-theme-logo" src="/thetvdb-logo-dark.png" alt="TheTVDB"/><img className="thetvdb-logo light-theme-logo" src="/thetvdb-logo-light.png" alt="TheTVDB"/></a><span><strong>TheTVDB</strong><small>Metadata provided by TheTVDB. Please consider adding missing information or subscribing. Optional access requires eligible user credentials; Media Renamer does not distribute a shared subscriber PIN.</small></span></div><div className="provider-credit"><a className="provider-logo-link" href="https://anilist.co/" target="_blank" rel="noopener noreferrer" aria-label="Visit AniList"><img className="anilist-logo" src="/anilist-logo.png" alt="AniList"/></a><span><strong>AniList</strong><small>Enabled anime extensions may request public metadata from AniList after the user grants network access.</small></span></div><div className="provider-credit open-source-credit"><span className="provider-wordmark">Open source</span><span><strong>Application foundations</strong><small>Built with Electron (MIT), React (MIT), TypeScript (Apache-2.0), Vite (MIT), CodeMirror (MIT) and Lucide (ISC). Dependency source and licence details are available from the project repository.</small></span></div></section>
+            <section className="preference-section provider-credits"><h3>Credits &amp; licences</h3><p>Media Renamer uses independent metadata services and open-source software. Provider names and logos remain the property of their respective owners.</p><div className="provider-credit"><a className="provider-logo-link" href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer" aria-label="Visit The Movie Database"><img src={bundledAsset('tmdb-logo.svg')} alt="The Movie Database (TMDB)"/></a><span><strong>The Movie Database</strong><small>This product uses the TMDB API but is not endorsed or certified by TMDB.</small></span></div><div className="provider-credit"><a className="provider-logo-link" href="https://thetvdb.com/" target="_blank" rel="noopener noreferrer" aria-label="Visit TheTVDB"><img className="thetvdb-logo dark-theme-logo" src={bundledAsset('thetvdb-logo-dark.png')} alt="TheTVDB"/><img className="thetvdb-logo light-theme-logo" src={bundledAsset('thetvdb-logo-light.png')} alt="TheTVDB"/></a><span><strong>TheTVDB</strong><small>Metadata provided by TheTVDB. Please consider adding missing information or subscribing. Optional access requires eligible user credentials; Media Renamer does not distribute a shared subscriber PIN.</small></span></div><div className="provider-credit"><a className="provider-logo-link" href="https://anilist.co/" target="_blank" rel="noopener noreferrer" aria-label="Visit AniList"><img className="anilist-logo" src={bundledAsset('anilist-logo.png')} alt="AniList"/></a><span><strong>AniList</strong><small>Enabled anime extensions may request public metadata from AniList after the user grants network access.</small></span></div><div className="provider-credit open-source-credit"><span className="provider-wordmark">Open source</span><span><strong>Application foundations</strong><small>Built with Electron (MIT), React (MIT), TypeScript (Apache-2.0), Vite (MIT), CodeMirror (MIT) and Lucide (ISC). Dependency source and licence details are available from the project repository.</small></span></div></section>
           </div>
             </main>
           </div>

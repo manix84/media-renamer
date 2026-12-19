@@ -9,6 +9,20 @@ const episodes = [
   { id: '3', season: 2, number: 9, title: 'The Off-Site Meeting' },
 ];
 
+describe('likely TV featurettes', () => {
+  const specials = [{ id: 'special', season: 0, number: 1, title: 'A Look at the Series' }];
+  const catalogue = [...episodes, ...specials];
+
+  it.each(['Featurettes/The Merger.mkv', 'Extras/Unknown Bonus.mkv', 'Season 2/[Group] NCED01.mkv', 'Season 2/[NCOP].mkv'])('sets aside %s without suggesting an episode', (path) => {
+    expect(matchFile(path, catalogue)).toMatchObject({ likelyFeaturette: true, status: 'unmatched', alternatives: [] });
+  });
+
+  it('keeps a strong special title match and respects explicit episode numbering', () => {
+    expect(matchFile('Featurettes/A Look at the Series.mkv', catalogue).match?.episode.id).toBe('special');
+    expect(matchFile('Extras/S02E08.mkv', catalogue).match?.episode.id).toBe('2');
+  });
+});
+
 describe('release tag parser', () => {
   it('detects source, technical tags and flags', () => {
     expect(parseReleaseTags('Show.S02E08.1080p.WEB-DL.DDP5.1.x265.PROPER-GRP.mkv')).toMatchObject({
@@ -311,6 +325,17 @@ describe('episode matcher', () => {
     expect(result.match?.episode.id).toBe('episode-1');
     expect(result.match?.reasons).toContain('episode number in the only matching season');
     expect(result.tags.flags).toContain('REPACK');
+  });
+
+  it('confidently matches underscore-delimited anime episode numbers by absolute order', () => {
+    const result = matchFile('[DB]Yofukashi no Uta_-_02_(Dual Audio_10bit_BD1080p_x265).mkv', [
+      { id: 's1e2', season: 1, number: 2, absoluteNumber: 2, title: 'Do You Do LINE?' },
+      { id: 's2e2', season: 2, number: 2, absoluteNumber: 15, title: 'The Second Night' },
+    ], true, .8, 'Yofukashi no Uta');
+
+    expect(result.match?.episode.id).toBe('s1e2');
+    expect(result.match?.reasons).toEqual(['absolute episode number', 'exact numbering with no conflicting episode title']);
+    expect(result.status).toBe('confident');
   });
 
   it('does not guess a season when a bare episode number is ambiguous', () => {

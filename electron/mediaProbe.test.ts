@@ -25,6 +25,25 @@ describe('media probe', () => {
     ]);
   });
 
+  it('recovers non-standard language labels and track-title hints', () => {
+    expect(parseProbeOutput(JSON.stringify({ streams: [
+      { codec_type: 'audio', tags: { language: 'Eng' } },
+      { codec_type: 'audio', tags: { language: 'und', title: 'Japanese 5.1' } },
+      { codec_type: 'audio', tags: { title: 'Commentary (French)' } },
+    ] })).audioLanguages).toEqual([
+      { name: 'English', code3: 'eng', code2: 'en' },
+      { name: 'Japanese', code3: 'jpn', code2: 'ja' },
+      { name: 'French', code3: 'fra', code2: 'fr' },
+    ]);
+  });
+
+  it('does not mistake ordinary two-letter words in track titles for language codes', () => {
+    expect(parseProbeOutput(JSON.stringify({ streams: [
+      { codec_type: 'audio', tags: { title: 'No commentary' } },
+      { codec_type: 'audio', tags: { title: 'It is a descriptive mix' } },
+    ] })).audioLanguages).toBeUndefined();
+  });
+
   it('falls back to channel counts and tolerates missing streams', () => {
     expect(parseProbeOutput(JSON.stringify({ streams: [{ codec_type: 'audio', codec_name: 'flac', channels: 8 }] })))
       .toEqual({ resolution: undefined, videoCodec: undefined, audioCodec: 'FLAC', channels: '7.1', durationSeconds: undefined });
