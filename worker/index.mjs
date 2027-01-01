@@ -79,17 +79,15 @@ export function createWorker(fetcher = fetch) {
   // Only a short-lived provider login token is retained in memory. Never retain queries/results.
   let session;
   async function tvdbToken(env) {
-    if (session?.key === env.TVDB_API_KEY && session.pin === env.TVDB_SUBSCRIBER_PIN && session.until > Date.now()) return session.promise;
-    const entry = { key: env.TVDB_API_KEY, pin: env.TVDB_SUBSCRIBER_PIN, until: Date.now() + 20 * 60 * 1000 };
-    entry.promise = (async () => {
-      const response = await upstream(`${TVDB}/login`, { method: 'POST', body: JSON.stringify({ apikey: env.TVDB_API_KEY, ...(env.TVDB_SUBSCRIBER_PIN ? { pin: env.TVDB_SUBSCRIBER_PIN } : {}) }), headers: { 'content-type': 'application/json', accept: 'application/json' } });
-      if (!response.ok) throw new Error('TVDB login failed');
-      const data = JSON.parse(await limitedBody(response.body, MAX_REQUEST));
-      if (typeof data?.data?.token !== 'string' || !data.data.token) throw new Error('TVDB login failed');
-      return data.data.token;
-    })();
-    session = entry;
-    try { return await entry.promise; } catch (reason) { if (session === entry) session = undefined; throw reason; }
+    if (session?.key === env.TVDB_API_KEY && session.pin === env.TVDB_SUBSCRIBER_PIN && session.until > Date.now()) return session.token;
+    // Cache only settled strings: each cold login belongs to its own Worker request.
+    // A canceled request must not strand a second request waiting on its fetch/body.
+    const response = await upstream(`${TVDB}/login`, { method: 'POST', body: JSON.stringify({ apikey: env.TVDB_API_KEY, ...(env.TVDB_SUBSCRIBER_PIN ? { pin: env.TVDB_SUBSCRIBER_PIN } : {}) }), headers: { 'content-type': 'application/json', accept: 'application/json' } });
+    if (!response.ok) throw new Error('TVDB login failed');
+    const data = JSON.parse(await limitedBody(response.body, MAX_REQUEST));
+    if (typeof data?.data?.token !== 'string' || !data.data.token) throw new Error('TVDB login failed');
+    session = { key: env.TVDB_API_KEY, pin: env.TVDB_SUBSCRIBER_PIN, token: data.data.token, until: Date.now() + 20 * 60 * 1000 };
+    return data.data.token;
   }
   const upstream = (url, init) => fetcher(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(12_000) });
   async function sendUpstream(url, init) {
@@ -136,8 +134,7 @@ export function createWorker(fetcher = fetch) {
         let response = await upstream(endpoint, { headers: { accept: 'application/json', authorization: `Bearer ${token}` } });
         if (response.status === 401) {
           await response.body?.cancel().catch(() => {});
-          const previous = session;
-          if (previous && await previous.promise.catch(() => undefined) === token && session === previous) session = undefined;
+          if (session?.token === token && session.key === env.TVDB_API_KEY && session.pin === env.TVDB_SUBSCRIBER_PIN) session = undefined;
           response = await upstream(endpoint, { headers: { accept: 'application/json', authorization: `Bearer ${await tvdbToken(env)}` } });
         }
         if (!response.ok) {

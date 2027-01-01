@@ -49,7 +49,7 @@ test('all TMDB read operations use fixed upstream, runtime token, no redirect fo
   }
 });
 
-test('TVDB login token stays server-side, concurrent calls share login, revoked token refreshes', async () => {
+test('TVDB login token stays server-side, warm calls reuse it, revoked token refreshes', async () => {
   let logins = 0;
   const requests = [];
   const worker = createWorker(async (input, init) => {
@@ -65,7 +65,7 @@ test('TVDB login token stays server-side, concurrent calls share login, revoked 
     assert.match(init.headers.authorization,/^Bearer fixture-token-[12]$/);
     return Response.json({data:{name:'Fixture'},links:{next:null}});
   });
-  const results = await Promise.all([worker.fetch(create(tvdb('/search',{query:'Fixture',type:'series',limit:'5',language:'eng'})),env),worker.fetch(create(tvdb('/series/1/extended')),env)]);
+  const results = [await worker.fetch(create(tvdb('/search',{query:'Fixture',type:'series',limit:'5',language:'eng'})),env),await worker.fetch(create(tvdb('/series/1/extended')),env)];
   assert.equal(logins,1);
   for (const r of results) { assert.equal(r.status,200); assert.doesNotMatch(await r.text(),/fixture-token|tvdb-fixture|pin-fixture/); }
   assert.equal((await worker.fetch(create(tvdb('/series/1/episodes/official/eng',{page:'0'})),env)).status,200);
@@ -73,6 +73,37 @@ test('TVDB login token stays server-side, concurrent calls share login, revoked 
   assert.equal((await worker.fetch(create(tvdb('/series/1/translations/eng')),env)).status,200);
   assert.equal(logins,2);
   assert.ok(requests.includes('/v4/search'));
+});
+
+test('a second cold TVDB request can complete without waiting on the first login', async () => {
+  let logins = 0;
+  let rejectInitialLogin;
+  let started;
+  const firstStarted = new Promise(resolve => { started = resolve; });
+  const worker = createWorker(async (input, init) => {
+    if (new URL(input).pathname === '/v4/login') {
+      if (++logins === 1) {
+        started();
+        return new Promise((_resolve, reject) => { rejectInitialLogin = reject; });
+      }
+      return Response.json({data:{token:'surviving-token'}});
+    }
+    assert.equal(init.headers.authorization,'Bearer surviving-token');
+    return Response.json({data:{name:'Fixture'}});
+  });
+  const first = worker.fetch(create(tvdb('/series/1/extended')),env);
+  await firstStarted;
+  try {
+    const second = await Promise.race([
+      worker.fetch(create(tvdb('/series/2/extended')),env),
+      new Promise((_, reject) => { const timer = setTimeout(() => reject(new Error('Second request blocked by first login')), 500); timer.unref(); }),
+    ]);
+    assert.equal(second.status,200);
+    assert.equal(logins,2);
+  } finally { rejectInitialLogin(new Error('Originating request canceled')); }
+  assert.equal((await first).status,502);
+  assert.equal((await worker.fetch(create(tvdb('/series/3/extended')),env)).status,200);
+  assert.equal(logins,2);
 });
 
 test('AniList uses one fixed search query; no arbitrary GraphQL or provider credentials', async () => {
