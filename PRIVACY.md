@@ -52,13 +52,15 @@ Media Renamer is not a cloud service, but metadata features need to contact the 
 
 The application does not intentionally send local media files, full local paths, rename history, naming templates, unrelated filenames, or your broader library contents with those requests.
 
-The default released application uses a dedicated, read-only project token for TMDB requests. Optional TVDB support uses credentials supplied by the user where required. AniList and other metadata services may be used by optional extensions. Each provider receives ordinary network information, such as your IP address, and processes requests under its own terms and privacy policy:
+The default released application uses a dedicated, read-only project token for TMDB requests. Optional TVDB support uses credentials supplied by the user where required. AniList and other metadata services may be used by optional extensions. Each provider receives ordinary network information and processes requests under its own terms and privacy policy:
 
 - [TMDB](https://www.themoviedb.org/privacy-policy)
 - [TheTVDB](https://thetvdb.com/privacy-policy)
 - [AniList](https://anilist.co/terms)
 
 Media Renamer caches some provider responses locally to improve performance and reduce repeated requests.
+
+If you explicitly enable your own private Cloudflare Worker, built-in metadata queries go through that Worker instead of directly to the APIs. It receives the search terms or provider identifiers needed for the request and your private Worker access key; your computer’s saved provider credentials are not forwarded. The Worker uses its own runtime provider secrets, keeps no persistent metadata/request history, and does not upload paths, files or rename plans. Cloudflare may process connection details under its [privacy policy](https://www.cloudflare.com/privacypolicy/). Artwork CDN requests and separately granted extension connections are unchanged. Worker mode can be disabled explicitly in Preferences; failed Worker requests do not silently switch to direct API access.
 
 ## 🔌 Extensions and integrations
 
@@ -76,7 +78,7 @@ Anything you post publicly in a GitHub issue, discussion, pull request, or other
 
 ## 🛡️ Data we do not collect
 
-The Media Renamer project does not operate a server that collects application usage. The application does not send the project maintainer:
+The Media Renamer project does not operate a server that collects application usage. An optional self-hosted Worker is configured by its owner and is not a telemetry service. The application does not send the project maintainer:
 
 - an advertising or analytics identifier;
 - a list of your media files or folders;

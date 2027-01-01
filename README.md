@@ -77,6 +77,8 @@ The **[Preferences guide](docs/preferences.md)** walks through every tab and opt
 
 ## 🧰 Run from source
 
+A private Cloudflare Worker can optionally relay built-in TMDB, TVDB and AniList metadata requests. Follow the [Worker deployment guide](worker/README.md), then enable it in Preferences → API keys. The existing direct mode remains available; no file processing moves to the cloud.
+
 Local development needs a current Node.js release and `ffprobe` on `PATH` (installed with FFmpeg). Copy the example environment file and add your own TMDB read token and eligible TVDB API key.
 
 ```bash

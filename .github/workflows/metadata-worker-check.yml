@@ -1,0 +1,26 @@
+name: Metadata Worker checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'worker/**'
+      - 'electron/**'
+      - 'src/**'
+      - 'package*.json'
+      - '.github/workflows/metadata-worker-check.yml'
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run check
+      - run: npx --yes wrangler@4.173.0 deploy --config worker/wrangler.jsonc --dry-run --outdir /tmp/media-renamer-worker-dry-run

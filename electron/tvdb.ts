@@ -87,10 +87,15 @@ export class TvdbClient {
   private token?: string;
 
   constructor(
-    private readonly apiKey: string,
+    private readonly apiKey: string | undefined,
     private readonly pin?: string,
     private readonly fetcher: typeof fetch = fetch,
+    private readonly workerManagedAuth = false,
   ) {}
+
+  private async requestHeaders(): Promise<Record<string, string>> {
+    return this.workerManagedAuth ? { accept: 'application/json' } : { accept: 'application/json', authorization: `Bearer ${await this.accessToken()}` };
+  }
 
   private async accessToken(): Promise<string> {
     if (this.token) return this.token;
@@ -107,7 +112,7 @@ export class TvdbClient {
 
   private async getSeriesTranslation(seriesId: string, language: string): Promise<{ name?: string; overview?: string } | undefined> {
     const response = await this.fetcher(`${API_ROOT}/series/${encodeURIComponent(seriesId)}/translations/${encodeURIComponent(language)}`, {
-      headers: { accept: 'application/json', authorization: `Bearer ${await this.accessToken()}` },
+      headers: await this.requestHeaders(),
     });
     if (response.status === 404) return undefined;
     if (!response.ok) throw new Error(`TVDB series translation request failed (${response.status}).`);
@@ -119,7 +124,7 @@ export class TvdbClient {
 
   async getSeries(seriesId: string, language?: string): Promise<TvdbSeries> {
     const response = await this.fetcher(`${API_ROOT}/series/${encodeURIComponent(seriesId)}/extended`, {
-      headers: { accept: 'application/json', authorization: `Bearer ${await this.accessToken()}` },
+      headers: await this.requestHeaders(),
     });
     if (response.status === 404) throw new Error(`TVDB series ${seriesId} was not found.`);
     if (!response.ok) throw new Error(`TVDB request failed (${response.status}).`);
@@ -147,7 +152,7 @@ export class TvdbClient {
   async searchSeries(query: string, language = 'eng'): Promise<TvdbSeries[]> {
     const params = new URLSearchParams({ query, type: 'series', limit: '5', language });
     const response = await this.fetcher(`${API_ROOT}/search?${params}`, {
-      headers: { accept: 'application/json', authorization: `Bearer ${await this.accessToken()}` },
+      headers: await this.requestHeaders(),
     });
     if (!response.ok) throw new Error(`TVDB search failed (${response.status}).`);
     const { data = [] } = await response.json() as SearchResponse;
@@ -176,7 +181,7 @@ export class TvdbClient {
     for (let page = 0; page < 100; page += 1) {
       const params = new URLSearchParams({ page: String(page) });
       const response = await this.fetcher(`${API_ROOT}/series/${encodeURIComponent(seriesId)}/episodes/official/${encodeURIComponent(language)}?${params}`, {
-        headers: { accept: 'application/json', authorization: `Bearer ${await this.accessToken()}` },
+        headers: await this.requestHeaders(),
       });
       if (response.status === 404) throw new Error(`TVDB episodes for series ${seriesId} were not found.`);
       if (!response.ok) throw new Error(`TVDB episode request failed (${response.status}).`);

@@ -45,6 +45,14 @@ function normalizeVault(value: unknown): StoredSecretVault {
 }
 
 export class ExtensionSecretVault {
+  private mutations: Promise<unknown> = Promise.resolve();
+
+  private mutate<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.mutations.then(operation);
+    this.mutations = result.catch(() => undefined);
+    return result;
+  }
+
   constructor(private readonly filePath: string, private readonly sealer: SecretSealer) {}
 
   available(): boolean {
@@ -81,10 +89,12 @@ export class ExtensionSecretVault {
     validateIdentity(extensionId, key);
     this.requireEncryption();
     if (!secret || Buffer.byteLength(secret) > MAX_SECRET_BYTES) throw new Error('Extension secret is invalid or too large.');
-    const vault = await this.read();
-    const encrypted = this.sealer.seal(secret);
-    vault.extensions[extensionId] = { ...(vault.extensions[extensionId] ?? {}), [key]: encrypted.toString('base64') };
-    await this.write(vault);
+    await this.mutate(async () => {
+      const vault = await this.read();
+      const encrypted = this.sealer.seal(secret);
+      vault.extensions[extensionId] = { ...(vault.extensions[extensionId] ?? {}), [key]: encrypted.toString('base64') };
+      await this.write(vault);
+    });
   }
 
   async get(extensionId: string, key: string): Promise<string | undefined> {
@@ -106,16 +116,18 @@ export class ExtensionSecretVault {
 
   async delete(extensionId: string, key?: string): Promise<boolean> {
     validateIdentity(extensionId, key);
-    const vault = await this.read();
-    if (key === undefined) {
-      if (!vault.extensions[extensionId]) return false;
-      delete vault.extensions[extensionId];
-    } else {
-      if (!vault.extensions[extensionId]?.[key]) return false;
-      delete vault.extensions[extensionId][key];
-      if (!Object.keys(vault.extensions[extensionId]).length) delete vault.extensions[extensionId];
-    }
-    await this.write(vault);
-    return true;
+    return this.mutate(async () => {
+      const vault = await this.read();
+      if (key === undefined) {
+        if (!vault.extensions[extensionId]) return false;
+        delete vault.extensions[extensionId];
+      } else {
+        if (!vault.extensions[extensionId]?.[key]) return false;
+        delete vault.extensions[extensionId][key];
+        if (!Object.keys(vault.extensions[extensionId]).length) delete vault.extensions[extensionId];
+      }
+      await this.write(vault);
+      return true;
+    });
   }
 }

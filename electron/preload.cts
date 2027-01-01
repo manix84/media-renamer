@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('mediaRenamer', {
   savePreferences: (preferences: unknown) => ipcRenderer.invoke('preferences:set', preferences),
   exportPreferences: (): Promise<string | undefined> => ipcRenderer.invoke('preferences:export'),
   importPreferences: () => ipcRenderer.invoke('preferences:import'),
+  setMetadataWorker: (url: string, key: string): Promise<void> => ipcRenderer.invoke('providers:set-worker-config', url, key),
+  removeMetadataWorker: (): Promise<boolean> => ipcRenderer.invoke('providers:delete-worker-config'),
   providerCredentialStatus: () => ipcRenderer.invoke('providers:credentials-status'),
   setProviderCredential: (name: 'TMDB_ACCESS_TOKEN' | 'TVDB_API_KEY' | 'TVDB_SUBSCRIBER_PIN', value: string): Promise<void> => ipcRenderer.invoke('providers:set-credential', name, value),
   deleteProviderCredential: (name: 'TMDB_ACCESS_TOKEN' | 'TVDB_API_KEY' | 'TVDB_SUBSCRIBER_PIN'): Promise<boolean> => ipcRenderer.invoke('providers:delete-credential', name),
