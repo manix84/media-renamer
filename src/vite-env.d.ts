@@ -120,6 +120,8 @@ declare global {
       }): Promise<void>;
       exportPreferences(): Promise<string | undefined>;
       importPreferences(): Promise<{ filePath: string; preferences: Record<string, unknown> } | undefined>;
+      setMetadataWorker(url: string, key: string): Promise<void>;
+      removeMetadataWorker(): Promise<boolean>;
       providerCredentialStatus(): Promise<ProviderCredentialStatus>;
       setProviderCredential(name: 'TMDB_ACCESS_TOKEN' | 'TVDB_API_KEY' | 'TVDB_SUBSCRIBER_PIN', value: string): Promise<void>;
       deleteProviderCredential(name: 'TMDB_ACCESS_TOKEN' | 'TVDB_API_KEY' | 'TVDB_SUBSCRIBER_PIN'): Promise<boolean>;

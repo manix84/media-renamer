@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AniListClient } from './anilist.js';
+import { MetadataWorkerClient, metadataWorkerConfigFromEnv, normalizeMetadataWorkerConfig, savedMetadataWorkerConfig, type MetadataWorkerConfig } from './metadataWorker.js';
 import { TmdbClient } from './tmdb.js';
 import { hasTmdbHelper, nativeTmdbFetch } from './tmdbNative.js';
 import { directTvdbShow, directTvdbShowDetails, selectTvdbSeriesMatch, TvdbClient, tvdbLanguageCode } from './tvdb.js';
@@ -66,6 +67,9 @@ let renameCloseWarningOpen = false;
 let metadataStore: MetadataCache | undefined;
 let extensionSecretStore: ExtensionSecretVault | undefined;
 const PROVIDER_SECRET_OWNER = 'media-renamer.providers';
+const METADATA_WORKER_CONFIG_KEY = 'metadata-worker-config';
+let savedWorkerConfig: MetadataWorkerConfig | undefined;
+let workerConfigError: string | undefined;
 const providerSecrets: Partial<Record<'TMDB_ACCESS_TOKEN' | 'TVDB_API_KEY' | 'TVDB_SUBSCRIBER_PIN', string>> = {};
 let watchedMediaPaths: string[] = [];
 const mediaFileMonitor = new MediaFileMonitor((changes) => {
@@ -102,6 +106,14 @@ const providerSecretKeys = {
 } as const;
 
 async function loadProviderSecrets(): Promise<void> {
+  try {
+    if ((await extensionSecrets().keys(PROVIDER_SECRET_OWNER)).includes(METADATA_WORKER_CONFIG_KEY)) {
+      if (!extensionSecrets().available()) throw new Error('Secure storage unavailable.');
+      const raw = await extensionSecrets().get(PROVIDER_SECRET_OWNER, METADATA_WORKER_CONFIG_KEY);
+      if (!raw) throw new Error('Missing Worker configuration.');
+      savedWorkerConfig = savedMetadataWorkerConfig(raw);
+    }
+  } catch { workerConfigError = 'Saved metadata Worker configuration could not be read. Reconfigure or remove it in Preferences > API keys.'; }
   if (!extensionSecrets().available()) return;
   for (const [name, key] of Object.entries(providerSecretKeys) as Array<[keyof typeof providerSecretKeys, string]>) {
     const value = await extensionSecrets().get(PROVIDER_SECRET_OWNER, key);
@@ -204,7 +216,35 @@ async function tmdbLogoLuminance(value: string): Promise<number | undefined> {
   return weight ? luminance / weight : undefined;
 }
 
+function metadataWorkerConfig(): MetadataWorkerConfig | undefined {
+  if (workerConfigError) throw new Error(workerConfigError);
+  return savedWorkerConfig ?? metadataWorkerConfigFromEnv(localEnv('MEDIA_RENAMER_WORKER_URL'), localEnv('MEDIA_RENAMER_WORKER_KEY'));
+}
+
+function metadataWorker(): MetadataWorkerClient | undefined {
+  const config = metadataWorkerConfig();
+  return config ? new MetadataWorkerClient(config) : undefined;
+}
+
+async function metadataProviderStatus() {
+  const direct = { configured: Boolean(localEnv('TMDB_ACCESS_TOKEN')) || (app.isPackaged && hasTmdbHelper(process.resourcesPath)), tvdbConfigured: Boolean(localEnv('TVDB_API_KEY')) };
+  let config: MetadataWorkerConfig | undefined;
+  try { config = metadataWorkerConfig(); } catch (reason) {
+    return { configured: false, tvdbConfigured: false, workerActive: true, workerSaved: Boolean(savedWorkerConfig || workerConfigError), workerError: reason instanceof Error ? reason.message : 'Worker configuration is invalid.', workerUrl: undefined };
+  }
+  if (!config) return { ...direct, workerActive: false, workerSaved: false, workerUrl: undefined, workerError: undefined };
+  try {
+    const status = await new MetadataWorkerClient(config).status();
+    return { configured: status.tmdb, tvdbConfigured: status.tvdb, workerActive: true, workerSaved: Boolean(savedWorkerConfig), workerUrl: config.url, workerError: undefined };
+  } catch (reason) {
+    // Configured is not a connectivity assertion: keep cache-based workflows usable during outages.
+    return { configured: true, tvdbConfigured: true, workerActive: true, workerSaved: Boolean(savedWorkerConfig), workerUrl: config.url, workerError: reason instanceof Error ? reason.message : 'Worker status unavailable.' };
+  }
+}
+
 function tmdb(): TmdbClient {
+  const worker = metadataWorker();
+  if (worker) return new TmdbClient(undefined, worker.providerFetch('tmdb'), tmdbLogoLuminance);
   const token = localEnv('TMDB_ACCESS_TOKEN');
   if (token) return new TmdbClient(token, fetch, tmdbLogoLuminance);
   if (app.isPackaged && hasTmdbHelper(process.resourcesPath)) return new TmdbClient(undefined, nativeTmdbFetch(process.resourcesPath), tmdbLogoLuminance);
@@ -212,8 +252,13 @@ function tmdb(): TmdbClient {
 }
 
 let tvdbClient: TvdbClient | undefined;
-const aniListClient = new AniListClient();
+function aniList(): AniListClient {
+  const worker = metadataWorker();
+  return worker ? new AniListClient(worker.providerFetch('anilist')) : new AniListClient();
+}
 function tvdb(): TvdbClient {
+  const worker = metadataWorker();
+  if (worker) return new TvdbClient(undefined, undefined, worker.providerFetch('tvdb'), true);
   const apiKey = localEnv('TVDB_API_KEY');
   if (!apiKey) throw new Error('TVDB is not configured. Add a TVDB API key in Preferences > API keys.');
   return tvdbClient ??= new TvdbClient(apiKey, localEnv('TVDB_SUBSCRIBER_PIN'));
@@ -405,16 +450,39 @@ ipcMain.on('debug:append', (_event, value: unknown) => {
   publishDebugEntries();
 });
 
-ipcMain.handle('metadata:status', () => ({ configured: Boolean(localEnv('TMDB_ACCESS_TOKEN')) || (app.isPackaged && hasTmdbHelper(process.resourcesPath)), tvdbConfigured: Boolean(localEnv('TVDB_API_KEY')) }));
-ipcMain.handle('providers:credentials-status', async () => ({
-  available: extensionSecrets().available(),
-  tmdbBuiltIn: app.isPackaged && hasTmdbHelper(process.resourcesPath),
-  tmdbSaved: Boolean(providerSecrets.TMDB_ACCESS_TOKEN),
-  tvdbSaved: Boolean(providerSecrets.TVDB_API_KEY),
-  tvdbPinSaved: Boolean(providerSecrets.TVDB_SUBSCRIBER_PIN),
-  tmdbConfigured: Boolean(localEnv('TMDB_ACCESS_TOKEN')) || (app.isPackaged && hasTmdbHelper(process.resourcesPath)),
-  tvdbConfigured: Boolean(localEnv('TVDB_API_KEY')),
-}));
+ipcMain.handle('metadata:status', async () => {
+  const { configured, tvdbConfigured } = await metadataProviderStatus();
+  return { configured, tvdbConfigured };
+});
+ipcMain.handle('providers:credentials-status', async () => {
+  const { configured, ...status } = await metadataProviderStatus();
+  return {
+    available: extensionSecrets().available(),
+    tmdbBuiltIn: app.isPackaged && hasTmdbHelper(process.resourcesPath),
+    tmdbSaved: Boolean(providerSecrets.TMDB_ACCESS_TOKEN),
+    tvdbSaved: Boolean(providerSecrets.TVDB_API_KEY),
+    tvdbPinSaved: Boolean(providerSecrets.TVDB_SUBSCRIBER_PIN),
+    tmdbConfigured: configured,
+    ...status,
+  };
+});
+ipcMain.handle('providers:set-worker-config', async (_event, url: unknown, key: unknown) => {
+  const config = normalizeMetadataWorkerConfig(url, key);
+  // Verify the authenticated endpoint before committing the URL/key pair to secure storage.
+  const status = await new MetadataWorkerClient(config).status();
+  if (!status.tmdb) throw new Error('Add TMDB_ACCESS_TOKEN to the Worker runtime secrets first.');
+  await extensionSecrets().set(PROVIDER_SECRET_OWNER, METADATA_WORKER_CONFIG_KEY, JSON.stringify(config));
+  savedWorkerConfig = config;
+  workerConfigError = undefined;
+  tvdbClient = undefined;
+});
+ipcMain.handle('providers:delete-worker-config', async () => {
+  const removed = await extensionSecrets().delete(PROVIDER_SECRET_OWNER, METADATA_WORKER_CONFIG_KEY);
+  savedWorkerConfig = undefined;
+  workerConfigError = undefined;
+  tvdbClient = undefined;
+  return removed;
+});
 ipcMain.handle('providers:set-credential', async (_event, name: unknown, value: unknown) => {
   if (name !== 'TMDB_ACCESS_TOKEN' && name !== 'TVDB_API_KEY' && name !== 'TVDB_SUBSCRIBER_PIN') throw new Error('Unknown provider credential.');
   if (typeof value !== 'string' || !value.trim()) throw new Error('Provider credential is empty.');
@@ -696,11 +764,11 @@ ipcMain.handle('tmdb:search-shows', async (_event, query: unknown) => {
       }
       return [directTvdbShow(series)];
     }
-    if (!localEnv('TVDB_API_KEY')) return [];
+    if (!metadataWorker() && !localEnv('TVDB_API_KEY')) return [];
     try {
       const seriesMatches = await tvdb().searchSeries(search);
       if (seriesMatches.length) return seriesMatches.map(directTvdbShow);
-      const aliases = await aniListClient.searchAnimeTitles(search);
+      const aliases = await aniList().searchAnimeTitles(search);
       for (const alias of aliases) {
         const seriesMatches = await tvdb().searchSeries(alias);
         for (const match of seriesMatches.slice(0, 3)) {

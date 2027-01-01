@@ -1,0 +1,7 @@
+{
+  "name": "media-renamer-api",
+  "main": "index.mjs",
+  "compatibility_date": "2027-01-01",
+  "observability": { "enabled": false },
+  "preview_urls": false
+}

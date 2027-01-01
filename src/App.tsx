@@ -505,6 +505,9 @@ export default function App() {
   const [activeMediaTab, setActiveMediaTab] = useState<MediaTab>('shows');
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [providerCredentialStatus, setProviderCredentialStatus] = useState<ProviderCredentialStatus>();
+  const [workerUrlDraft, setWorkerUrlDraft] = useState('');
+  const [workerKeyDraft, setWorkerKeyDraft] = useState('');
+  const [workerConfigBusy, setWorkerConfigBusy] = useState(false);
   const [providerCredentialDrafts, setProviderCredentialDrafts] = useState<Partial<Record<ProviderCredentialName, string>>>({});
   const [providerCredentialMessage, setProviderCredentialMessage] = useState<{ status: 'success' | 'error'; message: string }>();
   const [settingsTransferMessage, setSettingsTransferMessage] = useState<{ status: 'success' | 'error'; message: string }>();
@@ -745,12 +748,40 @@ export default function App() {
       const status = await window.mediaRenamer?.providerCredentialStatus();
       if (status) {
         setProviderCredentialStatus(status);
+        setWorkerUrlDraft((current) => current || status.workerUrl || '');
         setProvider({ configured: status.tmdbConfigured, tvdbConfigured: status.tvdbConfigured });
       }
     } catch (reason) {
       addDebug('warning', 'Could not inspect provider credentials', errorMessage(reason));
     }
   }, [addDebug]);
+
+  async function saveMetadataWorker() {
+    if (workerConfigBusy || !workerUrlDraft.trim() || !workerKeyDraft.trim() || !window.mediaRenamer) return;
+    setWorkerConfigBusy(true);
+    try {
+      await window.mediaRenamer.setMetadataWorker(workerUrlDraft.trim(), workerKeyDraft.trim());
+      setWorkerKeyDraft('');
+      setProviderCredentialMessage({ status: 'success', message: 'Private metadata Worker verified and saved securely.' });
+      await refreshProviderCredentials();
+    } catch (reason) {
+      setProviderCredentialMessage({ status: 'error', message: errorMessage(reason) });
+    } finally { setWorkerConfigBusy(false); }
+  }
+
+  async function removeMetadataWorker() {
+    if (workerConfigBusy || !window.mediaRenamer) return;
+    setWorkerConfigBusy(true);
+    try {
+      await window.mediaRenamer.removeMetadataWorker();
+      setWorkerUrlDraft('');
+      setWorkerKeyDraft('');
+      setProviderCredentialMessage({ status: 'success', message: 'Saved Worker configuration removed. Existing local credentials are unchanged.' });
+      await refreshProviderCredentials();
+    } catch (reason) {
+      setProviderCredentialMessage({ status: 'error', message: errorMessage(reason) });
+    } finally { setWorkerConfigBusy(false); }
+  }
 
   async function saveProviderCredential(name: ProviderCredentialName, label: string) {
     const value = providerCredentialDrafts[name]?.trim();
@@ -3074,8 +3105,8 @@ export default function App() {
           </div> : <div className="movie-search-hint"><ListChecks size={16}/><span><strong>Per-file movie matching</strong><small>Use the Match button on a row to search and replace its result.</small></span></div>}
         </section>
 
-        <AnimatedPresence show={Boolean(provider && !provider.configured)} className="notice-presence"><div className="notice"><AlertCircle size={17}/><span><strong>TMDB access token needed.</strong> Add <code>TMDB_ACCESS_TOKEN=…</code> to <code>.env</code>, then restart the app.</span></div></AnimatedPresence>
-        <AnimatedPresence show={Boolean(activeMediaTab === 'shows' && provider && !provider.tvdbConfigured)} className="notice-presence"><div className="notice"><AlertCircle size={17}/><span><strong>TVDB credentials are required for show sorting.</strong> Configure an eligible TVDB API key so episode numbers always match Plex TVDB ordering.</span></div></AnimatedPresence>
+        <AnimatedPresence show={Boolean(provider && !provider.configured)} className="notice-presence"><div className="notice"><AlertCircle size={17}/><span><strong>TMDB access needed.</strong> Check the metadata Worker or TMDB credentials in Preferences &gt; API keys.</span></div></AnimatedPresence>
+        <AnimatedPresence show={Boolean(activeMediaTab === 'shows' && provider && !provider.tvdbConfigured)} className="notice-presence"><div className="notice"><AlertCircle size={17}/><span><strong>TVDB credentials are required for show sorting.</strong> Configure an eligible TVDB API key in the active metadata mode so episode numbers always match Plex TVDB ordering.</span></div></AnimatedPresence>
         <AnimatedPresence show={Boolean(error)} className="notice-presence"><div className="notice error"><AlertCircle size={17}/><span>{error}</span></div></AnimatedPresence>
 
         <section className="workflow">
@@ -3501,7 +3532,15 @@ export default function App() {
             </nav>
             <main className="preferences-content">
               <header className="preferences-content-heading"><p className="eyebrow">{preferenceSection === 'general' ? 'APPLICATION' : preferenceSection === 'providers' ? 'METADATA ACCESS' : preferenceSection === 'libraries' ? 'MEDIA LIBRARIES' : preferenceSection === 'renaming' ? 'FILE OPERATIONS' : preferenceSection === 'extensions' ? 'OPTIONAL FEATURES' : preferenceSection === 'advanced' ? 'POWER USER' : preferenceSection === 'debugging' ? 'TROUBLESHOOTING' : 'MEDIA RENAMER'}</p><h2>{preferenceSection === 'general' ? 'General' : preferenceSection === 'providers' ? 'API keys' : preferenceSection === 'libraries' ? 'Libraries & naming' : preferenceSection === 'renaming' ? 'Renaming' : preferenceSection === 'extensions' ? 'Extensions' : preferenceSection === 'advanced' ? 'Advanced' : preferenceSection === 'debugging' ? 'Debugging' : 'About'}</h2></header>
-          <section hidden={preferenceSection !== 'providers'} className="preference-section provider-key-settings"><h3>Metadata provider credentials</h3><p>Media Renamer uses built-in access when this copy provides it. Add your own credentials only for providers shown as missing or when you want to override built-in TMDB access.</p>{providerCredentialStatus?.available === false && <div className="notice"><AlertCircle size={17}/><span><strong>Secure credential storage is unavailable.</strong> API keys cannot be saved on this system.</span></div>}{([
+          <section hidden={preferenceSection !== 'providers'} className="preference-section provider-key-settings"><h3>Metadata provider credentials</h3><p>Choose a private Cloudflare Worker for built-in TMDB, TVDB and AniList metadata requests, or keep direct provider access. Local file processing and the metadata cache remain on this computer.</p>
+          <div className="metadata-overrides">
+            <label><span><strong>Metadata Worker URL</strong><small>{providerCredentialStatus?.workerActive ? `Worker mode active${providerCredentialStatus.workerUrl ? `: ${providerCredentialStatus.workerUrl}` : ''}. No direct metadata fallback.` : 'Optional. Enter the HTTPS origin of your own Worker.'}</small></span><input type="url" aria-label="Metadata Worker URL" placeholder="https://media-renamer-api.example.workers.dev" value={workerUrlDraft} disabled={workerConfigBusy || providerCredentialStatus?.available === false} onChange={(event) => setWorkerUrlDraft(event.target.value)}/></label>
+            <label><span><strong>Private Worker access key</strong><small>The Worker’s access key, not your TMDB or TVDB credentials. Save URL and key together.</small></span><input type="password" autoComplete="new-password" aria-label="Private Worker access key" value={workerKeyDraft} placeholder={providerCredentialStatus?.workerSaved ? 'Saved — re-enter to change' : 'Paste private key'} disabled={workerConfigBusy || providerCredentialStatus?.available === false} onChange={(event) => setWorkerKeyDraft(event.target.value)}/></label>
+            <span className="destination-actions"><button type="button" className="secondary" disabled={workerConfigBusy || providerCredentialStatus?.available === false || !workerUrlDraft.trim() || !workerKeyDraft.trim()} onClick={() => void saveMetadataWorker()}><ShieldCheck size={14}/>{workerConfigBusy ? 'Checking…' : 'Verify and enable Worker'}</button>{providerCredentialStatus?.workerSaved && <button type="button" className="secondary" disabled={workerConfigBusy} onClick={() => void removeMetadataWorker()}>Remove saved Worker</button>}</span>
+          </div>
+          {providerCredentialStatus?.workerError && <div className="notice"><AlertCircle size={17}/><span>{providerCredentialStatus.workerError}</span></div>}
+          {providerCredentialStatus?.workerActive && !providerCredentialStatus.tvdbConfigured && <div className="notice"><AlertCircle size={17}/><span>TVDB access is missing from the Worker. Add an eligible TVDB key (and subscriber PIN if required) to its runtime secrets before sorting shows.</span></div>}
+          <p>{providerCredentialStatus?.workerActive ? 'Direct credentials below are retained for direct mode only; they are not sent to the Worker.' : 'Media Renamer uses built-in access when this copy provides it. Add your own credentials for providers shown as missing or to override built-in TMDB access.'}</p>{providerCredentialStatus?.available === false && <div className="notice"><AlertCircle size={17}/><span><strong>Secure credential storage is unavailable.</strong> API keys cannot be saved on this system.</span></div>}{([
             ['TMDB_ACCESS_TOKEN', 'TMDB access token', providerCredentialStatus?.tmdbSaved, providerCredentialStatus?.tmdbBuiltIn ? 'Built-in access is available. A saved token overrides it.' : providerCredentialStatus?.tmdbConfigured ? 'TMDB access is already configured outside the app.' : 'Required for TMDB movie and artwork searches in this copy.'],
             ['TVDB_API_KEY', 'TVDB API key', providerCredentialStatus?.tvdbSaved, providerCredentialStatus?.tvdbConfigured ? 'TVDB access is already configured outside the app.' : 'Required for TV episode numbering and matching.'],
             ['TVDB_SUBSCRIBER_PIN', 'TVDB subscriber PIN', providerCredentialStatus?.tvdbPinSaved, 'Optional. Enter only when your TVDB key requires a subscriber PIN.'],

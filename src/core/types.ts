@@ -103,6 +103,10 @@ export interface ProviderStatus {
 }
 
 export interface ProviderCredentialStatus {
+  workerActive?: boolean;
+  workerSaved?: boolean;
+  workerUrl?: string;
+  workerError?: string;
   available: boolean;
   tmdbBuiltIn: boolean;
   tmdbSaved: boolean;

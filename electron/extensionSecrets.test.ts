@@ -51,6 +51,24 @@ describe('extension credential vault', () => {
     expect(await store.keys('second.provider')).toEqual([]);
   });
 
+  it('preserves direct provider credentials across concurrent Worker saves and removal', async () => {
+    const { store } = await vault();
+    const owner = 'media-renamer.providers';
+    await Promise.all([
+      store.set(owner, 'tmdb-access-token', 'direct-tmdb'),
+      store.set(owner, 'tvdb-api-key', 'direct-tvdb'),
+      store.set(owner, 'metadata-worker-config', 'private-worker-config'),
+      store.set('example.extension', 'token', 'extension-secret'),
+    ]);
+    expect(await store.get(owner, 'metadata-worker-config')).toBe('private-worker-config');
+    await Promise.all([store.delete(owner, 'metadata-worker-config'), store.set(owner, 'tvdb-subscriber-pin', 'pin')]);
+    expect(await store.get(owner, 'metadata-worker-config')).toBeUndefined();
+    expect(await store.get(owner, 'tmdb-access-token')).toBe('direct-tmdb');
+    expect(await store.get(owner, 'tvdb-api-key')).toBe('direct-tvdb');
+    expect(await store.get(owner, 'tvdb-subscriber-pin')).toBe('pin');
+    expect(await store.get('example.extension', 'token')).toBe('extension-secret');
+  });
+
   it('refuses to store or read secrets when OS encryption is unavailable', async () => {
     const { store } = await vault(fakeSealer(false));
     expect(store.available()).toBe(false);
