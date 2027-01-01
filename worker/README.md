@@ -4,7 +4,7 @@ This optional personal deployment relays the built-in TMDB, TVDB Aired, and AniL
 
 ## Deploy (Cloudflare Free Workers)
 
-Create a dedicated Worker named `media-renamer-api` (do not reuse Media Scout's Worker or its secrets). Connect this repository, production branch `main`, after the reviewed changes are merged.
+Create a dedicated Worker named `media-renamer-api` (do not reuse Media Scout's Worker or its secrets). For staging while the Worker pull request is open, connect this repository with production branch `feat/private-metadata-worker`. Switch the production branch to `main` only after the reviewed changes are merged and verified.
 
 | Workers Builds setting | Value |
 | --- | --- |
@@ -12,6 +12,10 @@ Create a dedicated Worker named `media-renamer-api` (do not reuse Media Scout's 
 | Build command | `node --test worker/index.check.mjs` |
 | Deploy command | `npx --yes wrangler@4.173.0 deploy --config worker/wrangler.jsonc` |
 | Preview builds | Disabled |
+
+If the first build ran against `main` before the Worker files were merged, retrying that build uses the original revision. Correct the production branch and trigger a new build from the feature branch (for example, by pushing a new commit). Confirm the new build uses the intended branch and revision before configuring credentials.
+
+Optional build variable: `SKIP_DEPENDENCY_INSTALL=1` in **Settings → Builds → Build variables and secrets**. The Worker tests use Node's standard library and the deploy command invokes the pinned Wrangler version directly, so Cloudflare does not need to install the Electron desktop application's dependencies. This is a build variable, not a runtime secret.
 
 Before enabling the desktop connection, configure **Settings → Variables and Secrets** on the **runtime Worker**, not Builds. Use Secret for all credential values:
 
